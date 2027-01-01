@@ -1,0 +1,39 @@
+# Q-LabECG: Übergabe
+
+> Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.
+
+## Feste Regeln
+- Sprache: Deutsch, direkt und technisch präzise.
+- Der Hinweis oben bleibt öffentlich sichtbar: README, jeder Tag/Release (nur `./tag-release.sh`), PDF, später Display- und Web-UI.
+- Direkt auf `main` pushen ist erlaubt, solange der Hinweis sichtbar bleibt.
+- Öffentliches Repo: keine EKG-Daten, Zugangsdaten, API-Keys, MAC-Adressen, Seriennummern oder vollständigen Gerätenamen.
+- Code modern und sauber, Edge Cases mitdenken, Tests mit `python3 -m unittest`.
+
+## Ziel
+Eigene Linux-App für KardiaMobile 6L: Live-EKG auf Display und Web (gleiches Backend, Caddy), Datenbank, PDF-Export, Bewertung über eigenen KI-Provider per API.
+
+## Hardware
+- Raspberry Pi Zero 2 W (512 MB), Raspberry Pi OS Lite 64-bit, Hostname `qlabecg`, nur 2,4-GHz-WLAN, Zugriff per SSH
+- Display 8" IPS, Board-Aufdruck 1920x1200, HDMI; Ausgabe für die UI: 1280x800
+- Mini-HDMI-Kabel/-Adapter nötig
+- Strom: Display (12 V) -> `R_PI PWR OUT` -> Pi `PWR IN`
+- Touch: 3-Pin `R PI_Touch` -> USB-A -> OTG-Adapter -> Pi-Port `USB`
+
+## Architektur (geplant)
+BLE-Daemon (Python, bleak) -> SQLite -> FastAPI + WebSocket -> Canvas-UI (Kiosk; Cog/WPE auf dem Zero testen) und Caddy mit Login.
+Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und Kurvenbild, nicht nur Rohsamples.
+
+## Stand
+- Vorhanden: `record.py`, `report.py`, `kardia/` (Protokoll, SQLite, Statistik), 5 Tests grün.
+- **Noch nie gegen echte Hardware getestet.** SD-Karte wird gerade vorbereitet.
+
+## Nächste Schritte
+1. Pi einrichten, Kardia bonden (siehe README), Handy-App beenden.
+2. `record.py`, `report.py`: `rate_hz` (~300), `max_luecke_ms`, `paketgroessen` prüfen, auch unter WLAN-Last.
+3. Polarität und Skala mit einer Kardia-PDF vergleichen. 6553,6 Counts/mV ist nur eine Annahme.
+4. Daemon mit Live-Ansicht, dann PDF/Messwerte, dann KI-Anbindung und Caddy.
+
+## Offen
+- ST-Beurteilung braucht einen 0,05-Hz-Pfad (das PDF filtert 0,5-40 Hz).
+- Touch-Erkennung und Display-Modi auf dem Zero prüfen.
+- BLE/WLAN-Koexistenz messen.
