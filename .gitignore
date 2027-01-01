@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+# Aufnahmen sind Gesundheitsdaten: nie einchecken
+*.db
+*.db-wal
+*.db-shm
+*.pdf
+*.csv
