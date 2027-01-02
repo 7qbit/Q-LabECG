@@ -15,6 +15,8 @@ pub const DURATIONS: [u32; 9] = [0, 15, 30, 60, 90, 120, 180, 300, 600];
 pub const DISPLAY_OFF: [u32; 6] = [0, 1, 2, 5, 10, 30];
 pub const STANDBY: [u32; 5] = [0, 10, 15, 30, 60];
 pub const POWER_OFF: [u32; 5] = [0, 15, 30, 60, 120];
+/// Aus oder Nummer des Netzwerkziels.
+pub const AUTO_SEND: [u32; 4] = [0, 1, 2, 3];
 pub const ZONES: [&str; 16] = [
     "Europe/Berlin", "Europe/Vienna", "Europe/Zurich", "Europe/London",
     "Europe/Istanbul", "Europe/Moscow", "Asia/Dubai", "Asia/Tehran",
@@ -50,11 +52,13 @@ pub struct Settings {
     pub power_off: u32,
     /// Höchstzahl gespeicherter Aufnahmen.
     pub keep: u32,
+    /// Gespeicherte PDFs selbst in diesem Netzwerkziel ablegen (1 bis 3), 0 = nicht.
+    pub auto_send: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { dark: true, sound: false, smooth: true, single_lead: false, gain: 15, speed: 25, duration: 0, zone: ZONES[0], display_off: 10, standby: 30, power_off: 0, keep: 50 }
+        Self { dark: true, sound: false, smooth: true, single_lead: false, gain: 15, speed: 25, duration: 0, zone: ZONES[0], display_off: 10, standby: 30, power_off: 0, keep: 50, auto_send: 1 }
     }
 }
 
@@ -75,6 +79,7 @@ impl Settings {
                 "display_off" => settings.display_off = choice(&DISPLAY_OFF, value, settings.display_off),
                 "standby" => settings.standby = choice(&STANDBY, value, settings.standby),
                 "keep" => settings.keep = choice(&KEEP, value, settings.keep),
+                "auto_send" => settings.auto_send = choice(&AUTO_SEND, value, settings.auto_send),
                 "power_off" => settings.power_off = choice(&POWER_OFF, value, settings.power_off),
                 _ => {}
             }
@@ -83,8 +88,8 @@ impl Settings {
     }
 
     fn render(&self) -> String {
-        let Self { dark, sound, smooth, single_lead, gain, speed, duration, zone, display_off, standby, power_off, keep } = self;
-        format!("dark={dark}\nsound={sound}\nsmooth={smooth}\nsingle_lead={single_lead}\ngain_mm={gain}\nspeed={speed}\nduration={duration}\nzone={zone}\ndisplay_off={display_off}\nstandby={standby}\npower_off={power_off}\nkeep={keep}\n")
+        let Self { dark, sound, smooth, single_lead, gain, speed, duration, zone, display_off, standby, power_off, keep, auto_send } = self;
+        format!("dark={dark}\nsound={sound}\nsmooth={smooth}\nsingle_lead={single_lead}\ngain_mm={gain}\nspeed={speed}\nduration={duration}\nzone={zone}\ndisplay_off={display_off}\nstandby={standby}\npower_off={power_off}\nkeep={keep}\nauto_send={auto_send}\n")
     }
 
     fn path() -> PathBuf {
@@ -112,7 +117,7 @@ mod tests {
 
     #[test]
     fn round_trip_and_tolerates_garbage() {
-        let changed = Settings { dark: false, sound: false, smooth: false, single_lead: true, gain: 20, speed: 35, duration: 90, zone: "UTC", display_off: 0, standby: 60, power_off: 120, keep: 100 };
+        let changed = Settings { dark: false, sound: false, smooth: false, single_lead: true, gain: 20, speed: 35, duration: 90, zone: "UTC", display_off: 0, standby: 60, power_off: 120, keep: 100, auto_send: 0 };
         assert_eq!(Settings::parse(&changed.render()), changed);
         assert_eq!(Settings::parse("x\ngain=abc\n"), Settings::default());
     }

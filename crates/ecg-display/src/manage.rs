@@ -93,6 +93,14 @@ impl State {
         ui.set_keep(format!("{}", self.settings.keep).into());
         ui.set_used(format!("{} gespeichert.", count_text(self.library.ids().len())).into());
         ui.set_targets(strings(personal.targets.iter().map(Target::summary)));
+        ui.set_auto_send(
+            match self.settings.auto_send {
+                0 => "aus".to_owned(),
+                n if self.auto_target().is_some() => format!("in Ziel {n}"),
+                n => format!("in Ziel {n}, noch nicht eingerichtet"),
+            }
+            .into(),
+        );
         if locked {
             ui.set_entries(strings([]));
             ui.set_list_info("".into());
@@ -165,6 +173,20 @@ impl State {
 
     pub fn next_keep(&mut self, ui: &Main) {
         self.settings.keep = settings::next(&KEEP, self.settings.keep);
+        self.apply(ui, true);
+        self.show_pages(ui);
+    }
+
+    pub fn next_auto_send(&mut self, ui: &Main) {
+        if self.locked() {
+            return;
+        }
+        self.settings.auto_send = settings::next(&settings::AUTO_SEND, self.settings.auto_send);
+        // "aus" verwirft auch Wartendes, damit später nichts überraschend verschickt wird
+        if self.settings.auto_send == 0 {
+            self.library.ids().iter().for_each(|id| self.library.unqueue(id));
+        }
+        self.upload.now();
         self.apply(ui, true);
         self.show_pages(ui);
     }
@@ -286,6 +308,8 @@ impl State {
             }
         }
         self.store_personal();
+        // korrigierte Zugangsdaten sofort nutzen
+        self.upload.now();
         self.cancel_edit(ui);
         self.show_pages(ui);
     }

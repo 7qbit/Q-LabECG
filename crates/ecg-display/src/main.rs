@@ -14,6 +14,7 @@ mod store;
 mod sysinfo;
 mod sweep;
 mod traces;
+mod upload;
 
 use std::{
     cell::RefCell,
@@ -99,6 +100,7 @@ struct State {
     /// Geöffnetes Netzwerkziel.
     target: Option<usize>,
     sending: Option<mpsc::Receiver<Result<(), String>>>,
+    upload: upload::Upload,
 }
 
 impl State {
@@ -450,6 +452,7 @@ fn bind(ui: &Main, state: &Rc<RefCell<State>>, daemon: &Daemon) {
     on!(on_set_pin, |ui, state| state.edit(&ui, Edit::PinNew));
     on!(on_clear_pin, |ui, state| state.clear_pin(&ui));
     on!(on_next_keep, |ui, state| state.next_keep(&ui));
+    on!(on_next_auto_send, |ui, state| state.next_auto_send(&ui));
     on!(on_edit_target, |ui, state, index| state.open_target(&ui, Some(index.max(0) as usize)));
     on!(on_edit_field, |ui, state, index| state.edit(&ui, Edit::Field(index.max(0) as usize)));
     on!(on_toggle_kind, |ui, state| state.toggle_kind(&ui));
@@ -509,6 +512,7 @@ fn main() -> Result<(), slint::PlatformError> {
         first: 0,
         target: None,
         sending: None,
+        upload: Default::default(),
     }));
     // falls der letzte Lauf bei dunklem Bildschirm endete
     if let Err(error) = screen::set(true) {
@@ -650,6 +654,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         state.poll_recording(&ui, &link);
         state.poll_sending(&ui);
+        state.poll_upload(&ui);
         if state.live || state.sending.is_some() {
             state.active_at = Instant::now();
         }

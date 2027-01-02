@@ -110,6 +110,8 @@ export component Main inherits Window {
     in property <bool> target-web;
     in property <string> target-status;
     callback next-keep;
+    in property <string> auto-send;
+    callback next-auto-send;
     callback edit-target(int);
     callback edit-field(int);
     callback toggle-kind;
@@ -167,7 +169,7 @@ export component Main inherits Window {
         { x: 120px, w: 404px }, { x: 532px, w: 130px }, { x: 670px, w: 90px },
         { x: 768px, w: 130px }, { x: 906px, w: 94px }, { x: 1008px, w: 260px },
     ]: Shadow { x: c.x + 1px; y: 11px; width: c.w; height: 64px; }
-    Card { x: 120px; y: 8px; width: 404px; height: 64px; label: "STATUS"; value: root.status; accent: root.recording ? #ff4d5e : (root.status == "Live" || root.status == "Gespeichert" ? Theme.ok : Theme.info);
+    Card { x: 120px; y: 8px; width: 404px; height: 64px; label: "STATUS"; value: root.status; accent: root.recording ? #ff4d5e : (root.status == "Live" || root.status == "Gespeichert" || root.status == "Abgelegt" ? Theme.ok : Theme.info);
         Text { x: parent.width - self.width - 14px; y: 7px; text: root.date; color: Theme.muted; font-size: 11px; }
         Text { x: parent.width - self.width - 14px; y: 27px; text: root.time; color: Theme.text; font-family: "Orbitron"; font-size: 22px; font-weight: 700; }
     }
@@ -224,6 +226,8 @@ export component Main inherits Window {
         set-pin => { root.set-pin(); }
         clear-pin => { root.clear-pin(); }
         next-keep => { root.next-keep(); }
+        auto-send: root.auto-send;
+        next-auto-send => { root.next-auto-send(); }
         edit-target(n) => { root.edit-target(n); }
         edit-field(n) => { root.edit-field(n); }
         toggle-kind => { root.toggle-kind(); }

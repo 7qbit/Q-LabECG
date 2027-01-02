@@ -51,6 +51,8 @@ export component SetupPage inherits Rectangle {
     in property <bool> target-web;
     in property <string> target-status;
     callback next-keep;
+    in property <string> auto-send;
+    callback next-auto-send;
     callback edit-target(int);
     callback edit-field(int);
     callback toggle-kind;
@@ -105,8 +107,9 @@ export component SetupPage inherits Rectangle {
         Note { y: 72px; text: "Lokal (Standard): " + root.local-path; }
         Note { y: 96px; text: root.used; }
         Key { x: 32px; y: 128px; width: 360px; height: 70px; label: "HÖCHSTZAHL AUFNAHMEN"; value: root.keep; clicked => { root.next-keep(); } }
+        Key { x: 412px; y: 128px; width: 360px; height: 70px; label: "PDF SELBST ABLEGEN"; value: root.auto-send; clicked => { root.next-auto-send(); } }
         Text { x: 32px; y: 244px; text: "Netzwerkziele"; color: Theme.text; font-size: 18px; font-weight: 700; }
-        Note { y: 276px; text: "Aus dem Verlauf mit SENDEN. SMB für Windows, NAS und Mac (Dateifreigabe), sonst WebDAV (https) oder FTPS."; }
+        Note { y: 276px; text: "Gespeicherte PDFs landen selbst im gewählten Ziel, oder einzeln aus dem Verlauf mit SENDEN. SMB für Windows, NAS und Mac (Dateifreigabe), sonst WebDAV (https) oder FTPS."; }
         for summary[n] in root.targets: Key { x: 32px; y: 320px + n * 84px; width: 1084px; height: 72px; label: "ZIEL " + (n + 1); value: summary; clicked => { root.edit-target(n); } }
     }
     if root.page == 2 && !root.locked && root.target >= 0: Rectangle {
@@ -119,9 +122,8 @@ export component SetupPage inherits Rectangle {
         Key { x: 916px; y: 600px; width: 200px; height: 62px; label: "FERTIG"; clicked => { root.close-target(); } }
     }
     if root.page == 3: Rectangle {
-        Title { text: "Netzwerk und Web"; }
+        Title { text: "Netzwerk"; }
         Rows { x: 32px; y: 80px; width: 700px; height: 200px; rows: root.network; }
-        Note { y: 300px; text: "Die Web-Verwaltung mit Anmeldung kommt in Etappe 2. Im Web gibt es keine Live-Anzeige."; }
     }
     if root.page == 4: Rectangle {
         Title { text: "Energie"; }
@@ -152,6 +154,14 @@ export component SetupPage inherits Rectangle {
     }
     if root.page == 7: Rectangle {
         Title { text: "KI-Bewertung"; }
-        Note { y: 80px; text: "Kommt frühestens in Etappe 3 und wird in der Web-Verwaltung eingerichtet. Auf dem Gerät und im PDF gibt es keine Bewertung."; }
+        Note { y: 76px; text: "Das Gerät bewertet nichts und ist an keine KI angebunden. KI-Chats lesen PDF-Anhänge selbst und entwickeln sich schneller, als sich eine eigene Anbindung pflegen ließe."; }
+        Text { x: 32px; y: 150px; text: "So geht es"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Note { y: 184px; text: "1.  Unter SPEICHER ein Netzwerkziel einrichten. Jedes gespeicherte PDF landet dann in diesem Ordner."; }
+        Note { y: 216px; text: "2.  Am Rechner oder Handy das PDF in einem KI-Chat deiner Wahl anhängen."; }
+        Note { y: 248px; text: "3.  Eigene Frage und Zusammenhang dazuschreiben, etwa Beschwerden, in Ruhe oder nach Belastung."; }
+        Text { x: 32px; y: 314px; text: "Vorher bedenken"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Note { y: 348px; text: "Name und Geburtsdatum aus dem Profil stehen im PDF und gehen mit an den Anbieter. Wer das nicht will, lässt das Profil leer."; }
+        Note { y: 396px; text: "Eine KI kann EKG-Kurven falsch lesen und ersetzt keine ärztliche Beurteilung. Die Skala ist unkalibriert."; }
+        Note { y: 444px; text: "Bei Brustschmerz, Atemnot oder Ohnmacht nicht messen und fragen, sondern den Notruf 112 wählen."; }
     }
 }

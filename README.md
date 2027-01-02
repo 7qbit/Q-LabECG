@@ -6,11 +6,11 @@
 >
 > ❗ **Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.**
 
-Ein EKG-Gerät zum Anfassen aus **KardiaMobile 6L**, **Raspberry Pi Zero 2 W** und einem 8-Zoll-Touchscreen: Live-Anzeige mit 6 Ableitungen, Aufnahme als PDF, Verlauf und Versand ins Netzwerk. Ohne Desktop, startet von selbst.
+Ein EKG-Gerät zum Anfassen aus **KardiaMobile 6L**, **Raspberry Pi Zero 2 W** und einem 8-Zoll-Touchscreen: Live-Anzeige mit 6 Ableitungen, Aufnahme als PDF, Verlauf und automatische Ablage in einer Netzwerkfreigabe. Ohne Desktop, startet von selbst.
 
 ![Live-Anzeige](docs/screenshots/live-dunkel.png)
 
-**Inhalt:** [Hardware](#-hardware) · [Installation](#-installation) · [Bedienung](#-bedienung) · [Screenshots](#-screenshots) · [Entwicklung](#-entwicklung) · [Roadmap](#-roadmap) · [Lizenz](#-lizenz-und-quellen)
+**Inhalt:** [Hardware](#-hardware) · [Installation](#-installation) · [Bedienung](#-bedienung) · [KI-Bewertung](#-ki-bewertung) · [Screenshots](#-screenshots) · [Entwicklung](#-entwicklung) · [Roadmap](#-roadmap) · [Lizenz](#-lizenz-und-quellen)
 
 ## 🔩 Hardware
 
@@ -118,7 +118,7 @@ Antippen einer Kurve zeigt sie groß. Eine **blaue Linie** heißt: gestört oder
 
 **SETUP → VERLAUF** listet die Aufnahmen seitenweise. Antippen zeigt die Kurven, dort gibt es **SENDEN** und **LÖSCHEN**. Gespeichert wird lokal unter `/var/lib/ecg-display/recordings`, bis zur eingestellten Höchstzahl (20 bis 200). Ist der Speicher voll, sagt das Gerät vor dem Speichern, dass die älteste Aufnahme gelöscht wird.
 
-Bis zu drei Netzwerkziele unter **SETUP → SPEICHER**:
+Bis zu drei Netzwerkziele unter **SETUP → SPEICHER**. Jedes gespeicherte PDF wird von selbst in **Ziel 1** abgelegt, sobald es eingerichtet ist (**PDF SELBST ABLEGEN**: Ziel wählen oder aus). Ist das Ziel nicht erreichbar, bleibt die Aufnahme vorgemerkt und wird alle 5 Minuten erneut versucht, auch nach einem Neustart:
 
 | Art | Für | Eintragen |
 |---|---|---|
@@ -130,6 +130,20 @@ SMB ist in die Anwendung eingebaut, es muss nichts eingehängt oder nachinstalli
 ### Datenschutz
 
 Aufnahmen, Profil und Zugangsdaten liegen **unverschlüsselt** auf der SD-Karte, lesbar nur für den Dienstbenutzer und Administratoren. Die Passwörter der Netzwerkziele stehen im Klartext, weil das Gerät sie zum Anmelden braucht: dafür am besten ein eigenes Konto nur für diesen Ordner anlegen. Die freiwillige PIN sperrt Verlauf, Profil und Speicher am Bildschirm, mehr nicht.
+
+## 🤖 KI-Bewertung
+
+Das Gerät bewertet nichts und ist an keine KI angebunden. KI-Chats lesen PDF-Anhänge selbst und entwickeln sich schneller, als sich eine eigene Anbindung pflegen ließe. Der Weg ist deshalb: **PDF in die Freigabe legen lassen, in einem KI-Chat der eigenen Wahl anhängen, Frage und Zusammenhang dazuschreiben.** Eine Web-Verwaltung braucht es dafür nicht.
+
+Beispiel für eine Anfrage:
+
+> Im Anhang ist ein EKG aus einem Bastelprojekt (KardiaMobile 6L, kein Medizinprodukt, Skala unkalibriert, 25 mm/s). Zusammenhang: *in Ruhe, sitzend, keine Beschwerden*. Beschreibe, was auf den Kurven erkennbar ist: Rhythmus, Regelmäßigkeit, Puls, Störungen. Sage dazu, wie sicher du bist und was sich aus diesem PDF nicht beurteilen lässt. Gib keine Diagnose.
+
+Vorher bedenken:
+
+- Name und Geburtsdatum aus dem Profil stehen im PDF und gehen mit an den Anbieter. Wer das nicht will, lässt das Profil leer.
+- Eine KI kann EKG-Kurven falsch lesen und ersetzt keine ärztliche Beurteilung.
+- Bei Brustschmerz, Atemnot oder Ohnmacht nicht messen und fragen, sondern den Notruf 112 wählen.
 
 ## 🖼 Screenshots
 
@@ -154,6 +168,10 @@ Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
 | Profil | Speicher |
 |---|---|
 | ![Profil](docs/screenshots/setup-profil.png) | ![Speicher](docs/screenshots/setup-speicher.png) |
+
+| KI-Hinweise | |
+|---|---|
+| ![KI](docs/screenshots/setup-ki.png) | |
 
 | Netzwerkziel | Bildschirmtastatur |
 |---|---|
@@ -186,14 +204,15 @@ Rust-Workspace: `ecg-core` (Protokoll, Filter, Auswertung), `ecgd` (Bluetooth-Di
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | 1 Gerät | Live-Anzeige, Setup, Energie | läuft |
-| 1 Gerät | Aufnahme, Verlauf, Profil, PIN, PDF, Versand auf Netzlaufwerke | neu in 0.2.0, an echter Hardware noch zu prüfen |
-| 2 Web | Verwaltung im Browser mit lokaler Anmeldung, keine Live-Anzeige | geplant |
-| 3 KI | Anbindung eines eigenen KI-Anbieters zur Einschätzung, Notwendigkeit wird noch geprüft | offen |
+| 1 Gerät | Aufnahme, Verlauf, Profil, PIN, PDF, Versand auf Netzlaufwerke | an echter Hardware noch zu prüfen |
+| 1 Gerät | PDF selbst in der Freigabe ablegen | neu in 0.3.0 |
+| 2 Web | Web-Verwaltung | gestrichen, die Freigabe reicht |
+| 3 KI | Eigene KI-Anbindung | gestrichen, siehe [KI-Bewertung](#-ki-bewertung) |
 | später | Installationsskript, das nicht benötigte Dienste entfernt | offen |
 
 ## 🏷 Releases
 
-Tags nur mit `./tag-release.sh v0.2.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an. Nach `git push origin v0.2.0` erstellt GitHub Actions das Release, und der Stand wird nach Codeberg gespiegelt.
+Tags nur mit `./tag-release.sh v0.3.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an. Nach `git push origin v0.3.0` erstellt GitHub Actions das Release, und der Stand wird nach Codeberg gespiegelt.
 
 ## 📄 Lizenz und Quellen
 

@@ -1,4 +1,6 @@
-# Q-LabECG: Bauplan (freigegeben: erst Gerät, dann Web, zuletzt KI)
+# Q-LabECG: Bauplan (ursprünglicher Stand)
+
+> **Überholt seit 2027-01-02:** Web-Verwaltung und KI-Anbindung sind gestrichen, Aufnahmen liegen als Dateien statt in SQLite. Aktueller Stand: `README.md` und `CLAUDE.md`.
 
 > Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.
 

@@ -57,12 +57,26 @@ impl Library {
         write_private(&self.path(id, "ecg"), &recording::encode(data))
     }
 
+    /// Vormerken, dass das PDF noch in die Freigabe muss; übersteht Neustarts.
+    pub fn queue(&self, id: &str) -> io::Result<()> {
+        write_private(&self.path(id, "send"), b"")
+    }
+
+    pub fn queued(&self, id: &str) -> bool {
+        self.path(id, "send").exists()
+    }
+
+    pub fn unqueue(&self, id: &str) {
+        let _ = fs::remove_file(self.path(id, "send"));
+    }
+
     pub fn load(&self, id: &str) -> Option<Recording> {
         recording::decode(&fs::read(self.path(id, "ecg")).ok()?)
     }
 
     pub fn delete(&self, id: &str) -> io::Result<()> {
         fs::remove_file(self.path(id, "ecg"))?;
+        self.unqueue(id);
         match fs::remove_file(self.pdf_path(id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
@@ -112,8 +126,11 @@ mod tests {
         let entry = library.entry("20270102-100000").unwrap();
         assert_eq!((entry.seconds, entry.bpm, entry.single), (10, Some(64.0), true));
         assert_eq!(library.load("20270102-100000"), Some(data));
+        library.queue("20270102-100000").unwrap();
+        assert!(library.queued("20270102-100000") && !library.queued("20270102-110000"));
         library.delete("20270102-100000").unwrap();
         assert_eq!(library.ids().len(), 1);
+        assert!(!library.queued("20270102-100000"));
         fs::remove_dir_all(dir).unwrap();
         assert_eq!(date_of("20270102-100000"), "02.01.2027 10:00");
     }

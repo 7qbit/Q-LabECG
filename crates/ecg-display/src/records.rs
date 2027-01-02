@@ -133,6 +133,12 @@ impl State {
             self.finished = Some((id, data));
             return;
         }
+        if self.auto_target().is_some() {
+            if let Err(error) = self.library.queue(&id) {
+                eprintln!("Vormerken: {error}");
+            }
+            self.upload.now();
+        }
         ui.set_show_result(false);
         ui.set_status("Gespeichert".into());
     }
@@ -148,13 +154,18 @@ impl State {
         let entries = ids.iter().skip(self.first).take(PAGE).filter_map(|id| self.library.entry(id)).map(|e| {
             let pulse = e.bpm.map_or("–".into(), |b| format!("{b:.0}"));
             let leads = if e.single { "1 Kanal" } else { "6 Kanal" };
-            format!("{}     {}     {leads}     Puls {pulse}", store::date_of(&e.id), minutes(e.seconds))
+            let waiting = if self.library.queued(&e.id) { "     noch nicht abgelegt" } else { "" };
+            format!("{}     {}     {leads}     Puls {pulse}{waiting}", store::date_of(&e.id), minutes(e.seconds))
         });
         ui.set_entries(strings(entries));
-        ui.set_list_info(match ids.len() {
-            0 => "Noch nichts gespeichert. Unter DAUER eine Zeit wählen und messen.".into(),
-            n => format!("{}, Seite {} von {}. Antippen zum Ansehen.", count_text(n), self.first / PAGE + 1, n.div_ceil(PAGE)).into(),
-        });
+        let mut info = match ids.len() {
+            0 => "Noch nichts gespeichert. Unter DAUER eine Zeit wählen und messen.".to_owned(),
+            n => format!("{}, Seite {} von {}. Antippen zum Ansehen.", count_text(n), self.first / PAGE + 1, n.div_ceil(PAGE)),
+        };
+        if let Some(error) = self.upload.error.as_ref().filter(|_| ids.iter().any(|id| self.library.queued(id))) {
+            info += &format!(" Ablage fehlgeschlagen, neuer Versuch in 5 min: {error}");
+        }
+        ui.set_list_info(info.into());
     }
 
     pub fn turn_list(&mut self, ui: &Main, forward: bool) {
