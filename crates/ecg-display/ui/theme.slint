@@ -26,6 +26,9 @@ export component Key inherits Rectangle {
     in property <bool> active;
     in property <brush> face: Theme.key;
     in property <color> ink: Theme.text;
+    /// kleine Statuslampe rechts oben
+    in property <color> lamp: transparent;
+    in property <length> lamp-size: 8px;
     callback clicked;
     property <bool> down: touch.pressed || root.active;
 
@@ -55,6 +58,7 @@ export component Key inherits Rectangle {
             if root.value != "": Text { horizontal-alignment: center; text: root.value; font-family: "Arimo"; font-size: 11px; color: root.ink; opacity: 0.75; }
         }
     }
+    Rectangle { x: parent.width - 11px - self.width / 2; y: 12px - self.height / 2; width: root.lamp-size; height: self.width; border-radius: self.width / 2; background: root.lamp; }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 

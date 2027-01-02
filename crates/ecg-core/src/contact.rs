@@ -11,6 +11,8 @@ use crate::{filter::QrsBand, gate::WINDOW};
 const MIN_LEAD_III: f32 = 0.15;
 /// Spitze zu Effektivwert im QRS-Band über 3 s (gemessen: offen bis 4,1, echt ab 4,2).
 const MIN_CREST: f32 = 4.0;
+/// Bei 6 Ableitungen: so zackige Kurven sind echt, auch wenn III fast leer ist.
+const SHARP_CREST: f32 = 4.4;
 const PAIR_WINDOWS: usize = 4; // 1 s
 const CREST_SAMPLES: usize = 12 * WINDOW; // 3 s
 
@@ -34,25 +36,30 @@ impl ContactCheck {
 
     /// `false`, wenn das Fenster nach offenen Elektroden aussieht.
     pub fn check(&mut self, window: &[(i16, i16)]) -> bool {
+        for &(i, _) in window {
+            self.banded.push_back(self.band.step(f32::from(i)));
+        }
+        self.banded.drain(..self.banded.len().saturating_sub(CREST_SAMPLES));
         if self.single {
-            for &(i, _) in window {
-                self.banded.push_back(self.band.step(f32::from(i)));
-            }
-            self.banded.drain(..self.banded.len().saturating_sub(CREST_SAMPLES));
             // erst mit 3 s beurteilbar; bis dahin gibt es ohnehin noch keinen Puls
-            if self.banded.len() < CREST_SAMPLES {
-                return true;
-            }
-            let peak = self.banded.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-            let rms = (self.banded.iter().map(|v| v * v).sum::<f32>() / CREST_SAMPLES as f32).sqrt();
-            peak >= MIN_CREST * rms
+            self.crest().is_none_or(|c| c >= MIN_CREST)
         } else {
             self.pairs.extend(window);
             self.pairs.drain(..self.pairs.len().saturating_sub(PAIR_WINDOWS * WINDOW));
             let lead_i = deviation(self.pairs.iter().map(|p| f32::from(p.0)));
             let lead_iii = deviation(self.pairs.iter().map(|p| f32::from(p.1) - f32::from(p.0)));
-            lead_iii >= MIN_LEAD_III * lead_i
+            lead_iii >= MIN_LEAD_III * lead_i || self.crest().is_some_and(|c| c >= SHARP_CREST)
         }
+    }
+
+    /// Spitze zu Effektivwert im QRS-Band, sobald 3 s vorliegen.
+    fn crest(&self) -> Option<f32> {
+        if self.banded.len() < CREST_SAMPLES {
+            return None;
+        }
+        let peak = self.banded.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let rms = (self.banded.iter().map(|v| v * v).sum::<f32>() / CREST_SAMPLES as f32).sqrt();
+        Some(peak / rms)
     }
 }
 
@@ -79,6 +86,11 @@ mod tests {
     fn identical_channels_mean_no_contact() {
         assert!(!run(false, |n| (steps(n), steps(n) + 900 + (n % 3) as i16)));
         assert!(run(false, |n| (beat(n), beat(n) * 2 - steps(n) / 8)));
+    }
+
+    #[test]
+    fn similar_channels_with_sharp_beats_are_contact() {
+        assert!(run(false, |n| (beat(n), beat(n) + 200)));
     }
 
     #[test]

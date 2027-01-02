@@ -23,8 +23,6 @@ use tokio::{
 };
 
 const SILENCE: Duration = Duration::from_secs(5);
-/// Alle so viele Pakete Kennzahlen ins Journal (etwa 5 s).
-const LOG_EVERY: u32 = 140;
 
 /// Wunsch der Anzeige.
 #[derive(Clone, Copy, PartialEq)]
@@ -252,7 +250,7 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
     let control = hub.control.subscribe();
     let mut single = control.borrow().single_lead;
     let mut signal = Signal::new(single);
-    let mut packet_count = 0u32;
+    let mut blocked = false;
     while let Ok(Some(payload)) = timeout(SILENCE, packets.next()).await {
         let Some(pairs) = protocol::decode(&payload) else { continue };
         if control.borrow().single_lead != single {
@@ -261,9 +259,12 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
         }
         let output = signal.push(&pairs);
         output.messages.into_iter().for_each(|m| hub.send(m));
-        packet_count += 1;
-        if packet_count % LOG_EVERY == 0 {
-            eprintln!("Signal offen={} I={:?} II={:?}", output.open, output.stats[0], output.stats[1]);
+        // Beginn jeder Störung mit Kennzahlen, zum Nachstellen der Schwellen
+        if let Some(window) = output.window {
+            if window.blocked && !blocked {
+                eprintln!("Störung: offen={} I={:?} II={:?}", window.open, window.stats[0], window.stats[1]);
+            }
+            blocked = window.blocked;
         }
         if output.lost {
             break;

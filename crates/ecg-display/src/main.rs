@@ -1,4 +1,5 @@
 //! Live-Anzeige auf dem Gerät. Technisches Experiment, kein Medizinprodukt.
+mod gain;
 mod playout;
 mod settings;
 mod sound;
@@ -54,6 +55,9 @@ struct State {
     palette: Palette,
     lanes: Vec<Rc<VecModel<Image>>>,
     heads: Rc<VecModel<Head>>,
+    names: Rc<VecModel<SharedString>>,
+    /// Indizes der sichtbaren Ableitungen.
+    shown: Vec<usize>,
     trend: VecDeque<Option<f32>>,
     live: bool,
     last_data: Instant,
@@ -68,14 +72,15 @@ impl State {
             View::Focus(lead) => vec![lead],
             View::Single => vec![0],
         };
-        let names: Vec<SharedString> = leads.iter().map(|&l| protocol::LEADS[l].into()).collect();
         self.lanes = leads.iter().map(|_| Rc::new(VecModel::from(vec![Image::default(); sweep::TILES]))).collect();
         let lanes: Vec<ModelRc<Image>> = self.lanes.iter().map(|l| ModelRc::from(l.clone())).collect();
         ui.set_lane_height(lane_height(leads.len()) as i32 as f32);
         self.heads = Rc::new(VecModel::from(vec![Head::default(); leads.len()]));
         ui.set_heads(ModelRc::from(self.heads.clone()));
         ui.set_lanes(ModelRc::new(VecModel::from(lanes)));
-        ui.set_leads(ModelRc::new(VecModel::from(names)));
+        self.names = Rc::new(VecModel::from(leads.iter().map(|&l| SharedString::from(protocol::LEADS[l])).collect::<Vec<_>>()));
+        ui.set_leads(ModelRc::from(self.names.clone()));
+        self.shown = leads.clone();
         ui.set_single_mode(view == View::Single);
         self.traces = Traces::new(leads, self.palette, self.settings.smooth, self.settings.speed);
         self.traces.publish(&self.lanes);
@@ -86,7 +91,6 @@ impl State {
         let s = self.settings;
         ui.set_dark(s.dark);
         ui.set_sound(s.sound);
-        ui.set_blink(s.blink);
         ui.set_smooth(s.smooth);
         ui.set_gain(format!("{} mm/mV", s.gain).into());
         ui.set_speed(format!("{} mm/s", s.speed).into());
@@ -167,7 +171,7 @@ impl State {
 
     fn tick(&mut self, ui: &Main, elapsed: f32, sound: &Sound) {
         let draw = !ui.get_paused();
-        let gain = self.settings.gain as f32;
+        let gain = self.settings.gain;
         for sample in self.playout.take(elapsed, FS) {
             self.traces.push(sample, gain, draw);
         }
@@ -177,10 +181,8 @@ impl State {
         }
         while self.beats.front().is_some_and(|&t| Instant::now() >= t) {
             self.beats.pop_front();
-            if self.settings.blink {
-                ui.set_beat(true);
-                self.beat_until = Some(Instant::now() + Duration::from_millis(130));
-            }
+            ui.set_beat(true);
+            self.beat_until = Some(Instant::now() + Duration::from_millis(130));
             if self.settings.sound {
                 sound.beep();
             }
@@ -190,6 +192,16 @@ impl State {
             ui.set_beat(false);
         }
         self.traces.publish(&self.lanes);
+        // abweichende Verstärkung einer Spur immer anschreiben
+        for (row, (&lead, used)) in self.shown.iter().zip(self.traces.gains()).enumerate() {
+            let name = match used {
+                Some(g) if g != self.settings.gain => format!("{} ·{g}", protocol::LEADS[lead]),
+                _ => protocol::LEADS[lead].to_owned(),
+            };
+            if self.names.row_data(row).is_some_and(|n| n != name.as_str()) {
+                self.names.set_row_data(row, name.into());
+            }
+        }
         for (row, (x, y)) in self.traces.heads().enumerate() {
             let head = Head { x, y };
             if self.heads.row_data(row) != Some(head.clone()) {
@@ -280,6 +292,8 @@ fn main() -> Result<(), slint::PlatformError> {
         palette,
         lanes: Vec::new(),
         heads: Rc::default(),
+        names: Rc::default(),
+        shown: Vec::new(),
         trend: VecDeque::new(),
         live: false,
         last_data: Instant::now(),
@@ -328,10 +342,6 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_toggle_sound(action(&ui, &state, move |ui, state| {
         state.settings.sound = !state.settings.sound;
         switch.enable(state.settings.sound);
-        state.apply(ui, true);
-    }));
-    ui.on_toggle_blink(action(&ui, &state, |ui, state| {
-        state.settings.blink = !state.settings.blink;
         state.apply(ui, true);
     }));
     ui.on_toggle_theme(action(&ui, &state, |ui, state| {

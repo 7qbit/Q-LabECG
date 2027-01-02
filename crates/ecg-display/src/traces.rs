@@ -9,6 +9,7 @@ use std::rc::Rc;
 use slint::{Image, Model, VecModel};
 
 use crate::{
+    gain::AutoGain,
     playout::Sample,
     sweep::{Palette, Sweep, PX_PER_MM, WIDTH},
 };
@@ -60,6 +61,7 @@ pub struct Traces {
     leads: Vec<usize>,
     sweeps: Vec<Sweep>,
     range: Vec<(f32, f32)>,
+    gains: Vec<AutoGain>,
     phase: f32,
     flat_phase: f32,
 }
@@ -74,6 +76,7 @@ impl Traces {
             filter: Filter::new(smooth),
             sweeps: leads.iter().map(|_| Sweep::new(height, palette)).collect(),
             range: vec![(f32::MAX, f32::MIN); leads.len()],
+            gains: leads.iter().map(|_| AutoGain::new(height as f32 / 2.0 - 3.0)).collect(),
             leads,
             phase: 0.0,
             flat_phase: 0.0,
@@ -101,7 +104,7 @@ impl Traces {
     }
 
     /// Störungen (`None`) erscheinen als blaue Linie im Tempo der Kurve.
-    pub fn push(&mut self, sample: Sample, mm_per_mv: f32, draw: bool) {
+    pub fn push(&mut self, sample: Sample, mm_per_mv: u32, draw: bool) {
         let filtered = self.filter.step(sample);
         if !draw {
             return;
@@ -111,9 +114,9 @@ impl Traces {
             return;
         };
         let values = protocol::derive(i, ii);
-        let scale = mm_per_mv * PX_PER_MM as f32 / COUNTS_PER_MV;
-        for (range, &lead) in self.range.iter_mut().zip(&self.leads) {
-            let y = values[lead] * scale;
+        let pixels_per_mm = PX_PER_MM as f32 / COUNTS_PER_MV;
+        for ((range, gain), &lead) in self.range.iter_mut().zip(&mut self.gains).zip(&self.leads) {
+            let y = values[lead] * pixels_per_mm * gain.step(values[lead].abs() * pixels_per_mm, mm_per_mv) as f32;
             *range = (range.0.min(y), range.1.max(y));
         }
         self.phase += self.columns_per_second / FS;
@@ -139,6 +142,11 @@ impl Traces {
             *sweep = Sweep::new(height, self.palette);
             (0..WIDTH).for_each(|_| sweep.push(0.0, 0.0, self.palette.no_signal));
         }
+    }
+
+    /// Tatsächlich verwendete mm/mV je Spur, sobald gezeichnet wurde.
+    pub fn gains(&self) -> impl Iterator<Item = Option<u32>> + '_ {
+        self.gains.iter().map(AutoGain::current)
     }
 
     pub fn heads(&self) -> impl Iterator<Item = (f32, f32)> + '_ {

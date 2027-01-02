@@ -16,10 +16,17 @@ pub struct Output {
     pub messages: Vec<Message>,
     /// Das Signal ist verloren.
     pub lost: bool,
-    /// Kennzahlen des letzten Fensters je Ableitung, zum Einstellen der Schwellen.
-    pub stats: [WindowStats; 2],
-    /// Das letzte Fenster sah nach offenen Elektroden aus.
+    /// Bewertung des letzten abgeschlossenen Fensters.
+    pub window: Option<Verdict>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Verdict {
+    pub blocked: bool,
+    /// Sah nach offenen Elektroden aus.
     pub open: bool,
+    /// Kennzahlen je Ableitung.
+    pub stats: [WindowStats; 2],
 }
 
 pub struct Signal {
@@ -68,9 +75,9 @@ impl Signal {
             stats[lead] = s;
             clean &= ok;
         }
-        output.stats = stats;
-        output.open = !self.electrodes.check(window);
-        clean &= !output.open;
+        let open = !self.electrodes.check(window);
+        clean &= !open;
+        output.window = Some(Verdict { blocked: !clean, open, stats });
 
         let monitored = usize::from(!self.single);
         let mut beat_age = None;

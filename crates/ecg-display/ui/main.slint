@@ -25,12 +25,10 @@ export component Main inherits Window {
     in-out property <bool> show-hint;
     out property <bool> paused;
     in property <bool> sound: true;
-    in property <bool> blink: true;
     callback toggle-live;
     callback toggle-single;
     callback toggle-smooth;
     callback toggle-sound;
-    callback toggle-blink;
     callback retry;
     callback power-off;
     property <bool> ask-power;
@@ -47,14 +45,13 @@ export component Main inherits Window {
     // Navigation
     Image { x: 28px; y: 8px; width: 56px; height: 56px; source: @image-url("img/logo.png"); }
     Text { x: 0px; y: 68px; width: 112px; horizontal-alignment: center; text: "Q-LabECG"; color: Theme.text; font-family: "Orbitron"; font-size: 13px; font-weight: 700; }
-    Key { x: 8px; y: 90px; width: 96px; height: 64px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
+    Key { x: 8px; y: 90px; width: 96px; height: 64px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; lamp: root.running ? #3ddc84 : #ff4d5e; lamp-size: root.running ? 9px : 7px; clicked => { root.toggle-live(); } }
     Key { x: 8px; y: 160px; width: 96px; height: 64px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
     Key { x: 8px; y: 236px; width: 96px; height: 64px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
     Key { x: 8px; y: 306px; width: 96px; height: 64px; label: "TEMPO"; value: root.speed; clicked => { root.next-speed(); } }
     Key { x: 8px; y: 376px; width: 96px; height: 64px; label: "GLÄTTEN"; value: root.smooth ? "an" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
     Key { x: 8px; y: 446px; width: 96px; height: 64px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
     Key { x: 8px; y: 522px; width: 96px; height: 64px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
-    Key { x: 8px; y: 592px; width: 96px; height: 64px; label: "BLINKEN"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.toggle-blink(); } }
     Key { x: 8px; y: 698px; width: 96px; height: 38px; label: Theme.dark ? "HELL" : "DUNKEL"; clicked => { root.toggle-theme(); } }
     Key { x: 8px; y: 744px; width: 96px; height: 38px; label: "AUS"; face: Theme.danger; ink: white; clicked => { root.ask-power = true; } }
 
@@ -84,11 +81,11 @@ export component Main inherits Window {
     for lead[l] in root.leads: Rectangle {
         x: 126px; y: 80px + l * (root.lane-height + root.lane-gap); width: 1140px; height: root.lane-height;
         for tile[t] in root.lanes[l]: Image { x: t * 60px; y: 0px; width: 60px; height: parent.height; source: tile; }
-        Rectangle { x: 6px; y: 6px; width: 52px; height: 26px; border-radius: 6px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+        Rectangle { x: 6px; y: 6px; width: 74px; height: 26px; border-radius: 6px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
             Text { text: lead; color: Theme.text; font-size: 15px; font-weight: 700; }
         }
         // Schreibpunkt mit Schein, wie beim Monitor
-        if l < root.heads.length: Rectangle {
+        if root.running && l < root.heads.length: Rectangle {
             x: root.heads[l].x - 7px; y: root.heads[l].y - 7px; width: 14px; height: 14px; border-radius: 7px;
             background: Theme.ok.with-alpha(0.25);
             Rectangle { x: 4px; y: 4px; width: 6px; height: 6px; border-radius: 3px; background: Theme.ok; }

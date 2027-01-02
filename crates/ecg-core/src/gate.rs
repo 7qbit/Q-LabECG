@@ -9,8 +9,9 @@ pub const WINDOW: usize = 75;
 const RAIL: u16 = 30_000;
 const FLAT_RAW: i32 = 30;
 /// Spitze-Spitze nach dem Filtern; ein QRS-Komplex liegt deutlich darunter.
-const WILD: f32 = 10_000.0;
-/// Sprung der Grundlinie innerhalb eines Fensters: Ausschwingen nach dem Abheben.
+const WILD: f32 = 12_000.0;
+/// Wandern der Grundlinie innerhalb eines Fensters: Ausschwingen nach dem Abheben.
+/// Zählt nur nach einer Störung, sonst träfe es kräftige T-Wellen.
 const DRIFT: i32 = 2_000;
 /// Effektivwert des Netzbrummens, typisch für offene Elektroden.
 const HUM_RMS: f32 = 1_200.0;
@@ -29,7 +30,7 @@ pub struct WindowStats {
 
 impl WindowStats {
     fn is_noise(&self) -> bool {
-        self.railed || self.raw_span < FLAT_RAW || self.filtered_span > WILD || self.hum_rms > HUM_RMS || self.drift.abs() > DRIFT
+        self.railed || self.raw_span < FLAT_RAW || self.filtered_span > WILD || self.hum_rms > HUM_RMS
     }
 }
 
@@ -64,7 +65,8 @@ impl Gate {
             drift: median(&raw[raw.len() - raw.len() / 3..]) - median(&raw[..raw.len() / 3]),
             railed: raw.iter().any(|v| v.unsigned_abs() >= RAIL),
         };
-        if stats.is_noise() {
+        let settling = self.holdoff > 0 && stats.drift.abs() > DRIFT;
+        if stats.is_noise() || settling {
             self.holdoff = RECOVERY;
             return (false, stats);
         }
@@ -114,8 +116,22 @@ mod tests {
 
     #[test]
     fn settling_ramp_is_blocked() {
-        let ramp = |n: usize| (-20_000 + 50 * n as i32).min(0) as i16 + beats(n);
+        // ein Anschlag, danach schwingt die Grundlinie aus
+        let ramp = |n: usize| match n {
+            0..75 => 32_000,
+            _ => (-20_000 + 60 * n as i32).min(0) as i16 + beats(n),
+        };
         assert!(run(ramp)[..5].iter().all(|&ok| !ok));
+    }
+
+    #[test]
+    fn strong_signal_is_not_noise() {
+        let strong = |n: usize| {
+            let t = (n % 270) as f32;
+            let r = 8000.0 * (-((t - 60.0) / 3.5).powi(2)).exp();
+            (r + 4500.0 * (-((t - 140.0) / 18.0).powi(2)).exp()) as i16 + (n % 5) as i16 * 12
+        };
+        assert!(run(strong).iter().all(|&ok| ok));
     }
 
     #[test]

@@ -59,6 +59,18 @@ Für die Taste "AUS": `deploy/50-qlabecg-poweroff.rules` nach `/etc/polkit-1/rul
 Auflösung: in `/boot/firmware/cmdline.txt` (eine Zeile) `video=HDMI-A-1:1280x800@60 vt.global_cursor_default=0` anhängen, neu starten.
 Solange `ecgd` läuft, nicht gleichzeitig `record.py` starten.
 
+## Screenshots
+
+Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
+
+| Dunkel, 6 Ableitungen | Hell |
+|---|---|
+| ![Live dunkel](docs/screenshots/live-dunkel.png) | ![Live hell](docs/screenshots/live-hell.png) |
+
+| 1 Kanal | Kein Signal |
+|---|---|
+| ![1 Kanal](docs/screenshots/live-1kanal.png) | ![Signal verloren](docs/screenshots/signal-verloren.png) |
+
 ## Releases
 
 Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an.
