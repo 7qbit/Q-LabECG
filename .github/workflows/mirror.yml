@@ -1,0 +1,55 @@
+name: Codeberg-Spiegel
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeberg-mirror
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Nach Codeberg übertragen
+        env:
+          DEPLOY_KEY: ${{ secrets.CODEBERG_DEPLOY_KEY_ECG }}
+          TARGET: ${{ vars.CODEBERG_REPO_ECG }}
+        run: |
+          set -euo pipefail
+          [[ -n "$DEPLOY_KEY" && -n "$TARGET" ]] || { echo "::error::Secret CODEBERG_DEPLOY_KEY_ECG oder Variable CODEBERG_REPO_ECG fehlt"; exit 1; }
+
+          # Variable darf "name/repo", eine https- oder eine ssh-Adresse sein
+          repo="${TARGET#ssh://}"
+          repo="${repo#https://}"
+          repo="${repo#git@}"
+          repo="${repo#codeberg.org[:/]}"
+          repo="${repo%/}"
+          repo="${repo%.git}"
+
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > ~/.ssh/codeberg
+          chmod 600 ~/.ssh/codeberg
+          # fester Host-Schlüssel, siehe https://docs.codeberg.org/security/ssh-fingerprint/
+          echo "# codeberg.org:22 SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1
+codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB" > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/codeberg -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+
+          # bewusst ohne --force: nie Verlauf auf Codeberg überschreiben
+          if ! output=$(git push "git@codeberg.org:${repo}.git" HEAD:refs/heads/main --tags 2>&1); then
+            echo "$output"
+            echo "::error::$(echo "$output" | grep -vE '^\s*$' | tail -4 | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "$output"

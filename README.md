@@ -6,60 +6,108 @@
 >
 > ❗ **Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.**
 
-🏁 Ziel: Verbindung, Datenrate, Paketverluste, Polarität und Skala klären.
+Ein EKG-Gerät zum Anfassen aus **KardiaMobile 6L**, **Raspberry Pi Zero 2 W** und einem 8-Zoll-Touchscreen: Live-Anzeige mit 6 Ableitungen, ohne Desktop, startet von selbst.
 
-## 💻 Pi Zero 2 W
+![Live-Anzeige](docs/screenshots/live-dunkel.png)
 
-1. Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, SSH, WLAN und Benutzer vorab setzen.
-2. Pakete (apt statt pip, damit nichts auf dem Zero kompiliert):
+**Inhalt:** [Hardware](#-hardware) · [Installation](#-installation) · [Bedienung](#-bedienung) · [Screenshots](#-screenshots) · [Entwicklung](#-entwicklung) · [Roadmap](#-roadmap) · [Lizenz](#-lizenz-und-quellen)
 
-       sudo apt update
-       sudo apt install -y bluez python3-bleak python3-numpy python3-scipy python3-matplotlib
+## 🔩 Hardware
 
-Auf einem anderen Linux-Rechner: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+| Teil | Verwendet | Hinweis |
+|---|---|---|
+| EKG-Sensor | AliveCor KardiaMobile 6L | Bluetooth LE, läuft mit Knopfzelle |
+| Rechner | Raspberry Pi Zero 2 W (512 MB) | nur 2,4-GHz-WLAN |
+| Display | Raspberry Pi 8-Zoll-Touchscreen IPS 1920x1200 (CX080PI-C) | HDMI und USB-Touch, Ausgabe hier in 1280x800 |
+| Speicherkarte | microSD, 32 GB | |
+| Kabel | Mini-HDMI auf HDMI, USB-OTG-Adapter für Touch | |
 
-## Einmalig bonden
+<img src="docs/hardware/display.png" alt="8-Zoll-Touchdisplay CX080PI-C (Herstellerbild)" width="320">
+
+*Herstellerbild des Displays. Es zeigt einen Pi 5 auf der Rückseite, dieses Projekt nutzt den Zero 2 W.*
+
+Verkabelung: Das Display bekommt 12 V. Sein `R_PI PWR OUT` versorgt den Pi an `PWR IN`. Der 3-Pin-Anschluss `R PI_Touch` geht über USB-A und den OTG-Adapter an den Pi-Port `USB`.
+
+## 📦 Installation
+
+### 1. Betriebssystem
+
+Mit dem Raspberry Pi Imager **Raspberry Pi OS Lite (64-bit)** (Debian trixie) auf die Karte schreiben. Dabei Benutzer `pi`, WLAN, SSH, Sprache und Zeitzone vorab setzen.
+
+### 2. Pakete auf dem Pi
+
+    sudo apt update
+    sudo apt install -y bluez libasound2 libinput10 libxkbcommon0 libudev1 libfontconfig1 libdbus-1-3
+
+### 3. Bauen (auf einem Rechner mit Docker, arm64)
+
+Nicht auf dem Zero bauen, dafür reicht der Arbeitsspeicher nicht.
+
+    git clone https://github.com/7qbit/Q-LabECG.git && cd Q-LabECG
+    docker build -t qlabecg-build -f Containerfile .
+    docker run --rm -v "$PWD":/src qlabecg-build cargo build --release
+
+Auf einem x86-Rechner bei beiden Docker-Befehlen `--platform linux/arm64` ergänzen (deutlich langsamer).
+
+### 4. Auf den Pi kopieren
+
+    scp target/release/ecgd target/release/ecg-display deploy/*.service deploy/50-qlabecg-poweroff.rules pi@qlabecg.local:/tmp/
+
+Dann auf dem Pi:
+
+    cd /tmp
+    sudo install -m755 ecgd ecg-display /usr/local/bin/
+    sudo install -m644 ecgd.service ecg-display.service /etc/systemd/system/
+    sudo install -m644 50-qlabecg-poweroff.rules /etc/polkit-1/rules.d/
+    sudo systemctl daemon-reload
+
+### 5. Auflösung
+
+An die eine Zeile in `/boot/firmware/cmdline.txt` anhängen (vorher sichern):
+
+    video=HDMI-A-1:1280x800@60 vt.global_cursor_default=0
+
+### 6. Kardia einmalig koppeln
 
 Handy-App beenden, obere Elektroden berührt halten:
 
+    sudo rfkill unblock bluetooth
     bluetoothctl
+    agent NoInputNoOutput
+    default-agent
     scan le
     pair <MAC von "Kardia6L ...">
     trust <MAC>
     scan off
 
-`Bonded: yes` in `info <MAC>` abwarten, dann `quit`.
+`Bonded: yes` in `info <MAC>` abwarten, dann `quit`. Alle Befehle in **derselben** Sitzung, sonst schlägt das Koppeln fehl.
 
-## Aufnehmen und prüfen
+### 7. Starten
 
-    python3 -m unittest
-    python3 record.py --seconds 60
-    python3 report.py
+    sudo systemctl enable --now ecgd ecg-display
+    sudo reboot
 
-Alle drei Kontakte (beide Daumen/Finger, linkes Bein) halten.
+## 👆 Bedienung
 
-## Was wir prüfen
+**Messen:** Beide Daumen auf die oberen Elektroden, die Unterseite auf die nackte Haut am linken Bein. Nur mit den Daumen gibt es eine Ableitung (Taste **1 KANAL**).
 
-- `rate_hz` nahe 300, `max_luecke_ms` klein, `paketgroessen` (36 erwartet). Einmal mit WLAN-Last wiederholen.
-- Polarität: R in Ableitung II so gerichtet wie in deiner Kardia-PDF?
-- Skala: R-Amplitude mit der Kardia-PDF vergleichen (nacheinander aufgenommen, daher nur grob).
-  Belastbar nur mit 1-mV-Simulator.
+| Taste | Wirkung |
+|---|---|
+| **LIVE / STOP** | Messung starten und beenden. Grüner Punkt: läuft, roter: angehalten |
+| **1 KANAL** | Nur Ableitung I |
+| **SKALA** | 5 bis 30 mm/mV. Passt eine Ableitung nicht in ihre Spur, wird nur sie kleiner gezeichnet und beschriftet |
+| **TEMPO** | 25, 30 oder 35 mm/s |
+| **GLÄTTEN** | Ruhige Darstellung mit gerader Grundlinie (nur zur Ansicht, 0,56 s Verzögerung) |
+| **PAUSE** | Kurve anhalten |
+| **DAUER** | Aufnahmedauer wählen (Aufnahme noch in Arbeit) |
+| **TON** | Ton je Herzschlag, Standard aus |
+| **HELL / DUNKEL** | Farbschema |
+| **SETUP** | System, Energie, Zeit, Netzwerk |
+| **AUS** | Herunterfahren. Zum Einschalten Strom kurz trennen |
 
-Der Empfangszeitstempel zeigt Stockungen, aber keine sicheren Verluste: ein Sequenzzähler ist nicht bekannt.
+Antippen einer Kurve zeigt sie groß. Eine **blaue Linie** heißt: gestört oder kein Kontakt, dort wird nichts berechnet. Bleibt das Signal weg, trennt das Gerät die Verbindung, das schont die Knopfzelle der Kardia.
 
-## 📺 Live-Anzeige (Rust)
-
-Dienst `ecgd` liest die Kardia, `ecg-display` zeigt 6 Ableitungen ohne Desktop. Noch ohne Speicherung. Die Skala ist unkalibriert.
-
-    docker build -t qlabecg-build -f Containerfile .
-    docker run --rm -v "$PWD":/src qlabecg-build cargo build --release
-
-Auf den Pi: die beiden Programme aus `target/release/` nach `/usr/local/bin/`, die Units aus `deploy/` nach `/etc/systemd/system/`, dann `sudo systemctl enable --now ecgd ecg-display`.
-Für die Taste "AUS": `deploy/50-qlabecg-poweroff.rules` nach `/etc/polkit-1/rules.d/`.
-Auflösung: in `/boot/firmware/cmdline.txt` (eine Zeile) `video=HDMI-A-1:1280x800@60 vt.global_cursor_default=0` anhängen, neu starten.
-Solange `ecgd` läuft, nicht gleichzeitig `record.py` starten.
-
-## Screenshots
+## 🖼 Screenshots
 
 Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
 
@@ -75,16 +123,39 @@ Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
 |---|---|---|
 | ![Dauer](docs/screenshots/dauer.png) | ![Energie](docs/screenshots/setup-energie.png) | ![Zeit](docs/screenshots/setup-zeit.png) |
 
-## Releases
+| System | | |
+|---|---|---|
+| ![System](docs/screenshots/setup-system.png) | | |
 
-Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an.
-GitHub-Release mit `gh release create v0.1.0 --notes-from-tag`.
+## 🛠 Entwicklung
 
-## Lizenz und Quellen
+Rust-Workspace: `ecg-core` (Protokoll, Filter, Auswertung), `ecgd` (Bluetooth-Dienst), `ecg-display` (Oberfläche mit Slint). Die beiden Prozesse reden über den lokalen Socket `/run/ecgd/live.sock`.
+
+    docker run --rm -v "$PWD":/src qlabecg-build cargo test --release
+
+**Werkzeuge in Python** zum Prüfen der Rohdaten (`record.py`, `report.py`): `sudo apt install -y python3-bleak python3-numpy python3-scipy python3-matplotlib` bzw. `pip install -r requirements.txt`, Tests mit `python3 -m unittest`. Nicht gleichzeitig mit `ecgd` starten.
+
+**Bekannte Grenzen:** Die Skala ist unkalibriert. Die Erkennung von Störungen und Herzschlägen ist an wenigen Aufnahmen abgestimmt. Für eine ST-Beurteilung taugt die Darstellung nicht.
+
+## 🗺 Roadmap
+
+| Stufe | Inhalt | Stand |
+|---|---|---|
+| 1 Gerät | Live-Anzeige, Setup, Energie | läuft |
+| 1 Gerät | Aufnahme, Verlauf, Profil, PDF, Speichern auf Netzlaufwerke | in Arbeit |
+| 2 Web | Verwaltung im Browser mit lokaler Anmeldung, keine Live-Anzeige | geplant |
+| 3 KI | Anbindung eines eigenen KI-Anbieters zur Einschätzung, Notwendigkeit wird noch geprüft | offen |
+| später | Installationsskript, das nicht benötigte Dienste entfernt | offen |
+
+## 🏷 Releases
+
+Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an. Nach `git push origin v0.1.0` erstellt GitHub Actions das Release, und der Stand wird nach Codeberg gespiegelt.
+
+## 📄 Lizenz und Quellen
+
+**AGPL-3.0**, siehe `LICENSE`. Inoffiziell, nicht mit AliveCor verbunden oder von AliveCor unterstützt.
 
 Schriften Arimo und Orbitron: SIL Open Font License, Texte in `crates/ecg-display/ui/fonts/`.
-
-GPL-3.0, siehe `LICENSE`. Inoffiziell, nicht mit AliveCor verbunden oder von AliveCor unterstützt.
 
 Die Protokollangaben stammen aus öffentlichem Reverse Engineering:
 
