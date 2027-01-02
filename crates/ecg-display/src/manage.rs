@@ -23,7 +23,7 @@ pub enum Edit {
 }
 
 impl Edit {
-    fn is_pin(&self) -> bool {
+    pub fn is_pin(&self) -> bool {
         matches!(self, Self::Unlock | Self::PinNew | Self::PinRepeat(_))
     }
 

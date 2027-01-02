@@ -51,7 +51,7 @@ Auf einem x86-Rechner bei beiden Docker-Befehlen `--platform linux/arm64` ergän
 
 ### 4. Auf den Pi kopieren
 
-    scp target/release/ecgd target/release/ecg-display deploy/*.service deploy/50-qlabecg-poweroff.rules pi@qlabecg.local:/tmp/
+    scp target/release/ecgd target/release/ecg-display deploy/*.service deploy/50-qlabecg-poweroff.rules deploy/90-qlabecg-journal.conf pi@qlabecg.local:/tmp/
 
 Dann auf dem Pi:
 
@@ -59,9 +59,15 @@ Dann auf dem Pi:
     sudo install -m755 ecgd ecg-display /usr/local/bin/
     sudo install -m644 ecgd.service ecg-display.service /etc/systemd/system/
     sudo install -m644 50-qlabecg-poweroff.rules /etc/polkit-1/rules.d/
+    sudo install -D -m644 90-qlabecg-journal.conf /etc/systemd/journald.conf.d/90-qlabecg.conf
     sudo systemctl daemon-reload
+    sudo systemctl restart systemd-journald && sudo journalctl --flush
+
+Die letzte Datei speichert das Systemprotokoll dauerhaft (höchstens 32 MB), damit sich Fehler nach einem Neustart nachvollziehen lassen.
 
 ### 5. Auflösung
+
+Optional: Ohne diese Zeile läuft die Anzeige in der Auflösung des Bildschirms und wird skaliert. Für das 8-Zoll-Display ist 1280x800 schärfer und braucht weniger Rechenzeit.
 
 An die eine Zeile in `/boot/firmware/cmdline.txt` anhängen (vorher sichern):
 
@@ -93,19 +99,33 @@ Handy-App beenden, obere Elektroden berührt halten:
 
 | Taste | Wirkung |
 |---|---|
-| **LIVE / STOP** | Messung starten und beenden. Grüner Punkt: läuft, roter: angehalten |
+| **LIVE / STOP** | Messung starten und beenden. Nach dem Start wartet das Gerät auf **LIVE**, erst dann sucht es die Kardia. Grüner Punkt: läuft, roter: angehalten |
+| **PAUSE** | Kurve anhalten |
+| **DAUER** | Nur Live oder Aufnahme von 15 s bis 10 min |
 | **1 KANAL** | Nur Ableitung I |
 | **SKALA** | 5 bis 30 mm/mV. Passt eine Ableitung nicht in ihre Spur, wird nur sie kleiner gezeichnet und beschriftet |
 | **TEMPO** | 25, 30 oder 35 mm/s |
 | **GLÄTTEN** | Ruhige Darstellung mit gerader Grundlinie (nur zur Ansicht, 0,56 s Verzögerung) |
-| **PAUSE** | Kurve anhalten |
-| **DAUER** | Nur Live oder Aufnahme von 15 s bis 10 min |
 | **TON** | Ton je Herzschlag, Standard aus |
 | **HELL / DUNKEL** | Farbschema |
 | **SETUP** | Verlauf, Profil, Speicher, Netzwerk, Energie, Zeit, System |
 | **AUS** | Herunterfahren. Zum Einschalten Strom kurz trennen |
 
 Antippen einer Kurve zeigt sie groß. Eine **blaue Linie** heißt: gestört oder kein Kontakt, dort wird nichts berechnet. Bleibt das Signal weg, trennt das Gerät die Verbindung, das schont die Knopfzelle der Kardia.
+
+### Maus, Tastatur, andere Bildschirme
+
+Eine angeschlossene Maus funktioniert wie der Finger, eine Tastatur schreibt in die Eingabefelder (deutsches Layout) und kennt diese Befehle:
+
+| Taste | Wirkung |
+|---|---|
+| Leertaste | LIVE / STOP |
+| P, D, S | Pause, Dauer, Setup |
+| ← → | im Verlauf und in gespeicherten Aufnahmen blättern |
+| Esc | Fenster schließen, zurück |
+| Enter | Eingabe übernehmen |
+
+Die Oberfläche ist für 1280x800 gezeichnet. Bei anderer Auflösung wird sie proportional skaliert, der Rest bleibt als Rand. Hat der Pi nur einen USB-Anschluss (Zero 2 W), braucht es für Maus und Tastatur neben dem Touch einen USB-Hub. Maus und Tastatur sind noch nicht mit echten Geräten geprüft.
 
 ### Aufnahme und PDF
 

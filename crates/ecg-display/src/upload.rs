@@ -50,7 +50,9 @@ impl State {
                     }
                 }
                 Err(error) => {
-                    eprintln!("Ablage: {error}");
+                    if self.upload.error.as_ref() != Some(&error) {
+                        eprintln!("Ablage: {error}");
+                    }
                     self.upload.error = Some(error);
                     self.upload.next = Some(Instant::now() + RETRY);
                 }

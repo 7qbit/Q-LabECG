@@ -73,8 +73,8 @@ impl Hub {
 async fn main() -> Result<()> {
     let hub = Hub {
         events: broadcast::channel(256).0,
-        status: Arc::new(Mutex::new(Message::Searching)),
-        control: watch::Sender::new(Control { run: true, single_lead: false, power_off: false, patient: false }),
+        status: Arc::new(Mutex::new(Message::Idle { lost: false })),
+        control: watch::Sender::new(Control { run: false, single_lead: false, power_off: false, patient: false }),
     };
     serve(hub.clone()).await?;
     let adapter = bluer::Session::new().await?.default_adapter().await?;
@@ -102,6 +102,13 @@ async fn release(adapter: &Adapter) -> Result<()> {
 async fn run(adapter: &Adapter, hub: &Hub) -> Result<()> {
     let mut control = hub.control.subscribe();
     let mut lost = false;
+    // jede Fehlermeldung nur beim ersten Mal: die Schleife wiederholt jede Sekunde
+    let mut reported = String::new();
+    // Nach dem Start wird erst auf "Live" gewartet. Eine noch verbundene Kardia freigeben,
+    // sonst bleibt sie für andere Geräte (z. B. das Handy) unsichtbar.
+    if let Err(error) = release(adapter).await {
+        eprintln!("Trennen: {error:#}");
+    }
     loop {
         if !control.borrow_and_update().run {
             hub.set_status(Message::Idle { lost });
@@ -117,11 +124,16 @@ async fn run(adapter: &Adapter, hub: &Hub) -> Result<()> {
             result = session(adapter, hub) => match result {
                 // Nach bestehender Messung nicht von selbst neu verbinden
                 Ok(()) => {
+                    reported.clear();
                     lost = true;
                     hub.apply(Command::Stop);
                 }
                 Err(error) => {
-                    eprintln!("Verbindung: {error:#}");
+                    let text = format!("{error:#}");
+                    if text != reported {
+                        eprintln!("Verbindung: {text}");
+                        reported = text;
+                    }
                     tokio::time::sleep(Duration::from_secs(1)).await;
                 }
             },
@@ -253,6 +265,7 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
     let mut single = control.borrow().single_lead;
     let mut signal = Signal::new(single);
     let mut blocked = false;
+    let mut logged: Option<std::time::Instant> = None;
     while let Ok(Some(payload)) = timeout(SILENCE, packets.next()).await {
         let Some(pairs) = protocol::decode(&payload) else { continue };
         if control.borrow().single_lead != single {
@@ -262,9 +275,10 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
         signal.set_patient(control.borrow().patient);
         let output = signal.push(&pairs);
         output.messages.into_iter().for_each(|m| hub.send(m));
-        // Beginn jeder Störung mit Kennzahlen, zum Nachstellen der Schwellen
+        // Beginn einer Störung mit Kennzahlen zum Nachstellen der Schwellen, höchstens einmal je Minute
         if let Some(window) = output.window {
-            if window.blocked && !blocked {
+            if window.blocked && !blocked && logged.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
+                logged = Some(std::time::Instant::now());
                 eprintln!("Störung: offen={} I={:?} II={:?}", window.open, window.stats[0], window.stats[1]);
             }
             blocked = window.blocked;

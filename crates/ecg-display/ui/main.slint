@@ -27,7 +27,7 @@ export component Main inherits Window {
     in property <bool> beat;
     in-out property <bool> dark <=> Theme.dark;
     in-out property <bool> show-hint;
-    out property <bool> paused;
+    in-out property <bool> paused;
     in property <bool> sound: true;
     callback toggle-live;
     callback toggle-single;
@@ -35,7 +35,7 @@ export component Main inherits Window {
     callback toggle-sound;
     callback retry;
     callback power-off;
-    property <bool> ask-power;
+    in-out property <bool> ask-power;
     callback tap-lane(int);
     callback next-gain;
     callback next-speed;
@@ -48,7 +48,7 @@ export component Main inherits Window {
     in property <int> duration;
     in property <string> duration-text: "aus (Live)";
     callback set-duration(int);
-    property <bool> ask-duration;
+    in-out property <bool> ask-duration;
     // Setup
     in-out property <bool> setup;
     in-out property <int> page;
@@ -131,22 +131,35 @@ export component Main inherits Window {
     // Anzeige dunkel: Die erste Berührung weckt nur
     in property <bool> asleep;
 
+    // Angeschlossene Tastatur
+    callback key-input(string);
+    forward-focus: keys;
+    keys := FocusScope {
+        width: 0px; height: 0px;
+        key-pressed(event) => { root.key-input(event.text); accept }
+    }
+
     preferred-width: 1280px;
     preferred-height: 800px;
     default-font-family: "Arimo";
     background: Theme.background;
+
+    // Fest 1280x800, auf anderen Bildschirmen mittig mit Rand
+    Rectangle {
+    x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
+    width: 1280px; height: 800px;
 
     // Navigation
     Image { x: 28px; y: 8px; width: 56px; height: 56px; source: @image-url("img/logo.png"); }
     Text { x: 0px; y: 68px; width: 112px; horizontal-alignment: center; text: "Q-LabECG"; color: Theme.text; font-family: "Orbitron"; font-size: 13px; font-weight: 700; }
     if !root.setup && !root.viewing: Rectangle {
         Key { x: 8px; y: 90px; width: 96px; height: 63px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; has-lamp: true; lamp: root.running ? #3ddc84 : #ff4d5e; lamp-size: root.running ? 5px : 4px; clicked => { root.toggle-live(); } }
-        Key { x: 8px; y: 161px; width: 96px; height: 63px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
-        Key { x: 8px; y: 232px; width: 96px; height: 63px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
-        Key { x: 8px; y: 303px; width: 96px; height: 63px; label: "TEMPO"; value: root.speed; clicked => { root.next-speed(); } }
-        Key { x: 8px; y: 374px; width: 96px; height: 63px; label: "GLÄTTEN"; value: root.smooth ? "an" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
-        Key { x: 8px; y: 445px; width: 96px; height: 63px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
-        Key { x: 8px; y: 516px; width: 96px; height: 63px; label: "DAUER"; value: root.duration-text; active: root.duration > 0; clicked => { root.ask-duration = true; } }
+        Key { x: 8px; y: 161px; width: 96px; height: 63px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
+        Key { x: 8px; y: 232px; width: 96px; height: 63px; label: "DAUER"; value: root.duration-text; active: root.duration > 0; clicked => { root.ask-duration = true; } }
+        Key { x: 8px; y: 303px; width: 96px; height: 63px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
+        Key { x: 8px; y: 374px; width: 96px; height: 63px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
+        Key { x: 8px; y: 445px; width: 96px; height: 63px; label: "TEMPO"; value: root.speed; clicked => { root.next-speed(); } }
+        Key { x: 8px; y: 516px; width: 96px; height: 63px; label: "GLÄTTEN"; value: root.smooth ? "an" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
         Key { x: 8px; y: 587px; width: 96px; height: 63px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
         Key { x: 8px; y: 658px; width: 96px; height: 38px; label: Theme.dark ? "HELL" : "DUNKEL"; clicked => { root.toggle-theme(); } }
         Key { x: 8px; y: 704px; width: 96px; height: 38px; label: "⚙ SETUP"; clicked => { root.setup = true; root.show-page(0); } }
@@ -324,6 +337,9 @@ export component Main inherits Window {
         }
     }
 
+    }
+
+    // liegt über dem ganzen Bildschirm, auch über dem Rand
     if root.asleep: Rectangle {
         background: black;
         TouchArea { clicked => { Activity.touched(); } }

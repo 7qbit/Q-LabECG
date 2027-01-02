@@ -9,6 +9,9 @@ User=pi
 RuntimeDirectory=ecgd
 Restart=always
 RestartSec=3
+# Obergrenze, falls eine Fehlerschleife das Protokoll fluten will
+LogRateLimitIntervalSec=10min
+LogRateLimitBurst=100
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -1,12 +1,13 @@
 //! Live-Anzeige auf dem Gerät. Technisches Experiment, kein Medizinprodukt.
 mod clock;
 mod gain;
+mod input;
 mod manage;
 mod personal;
 mod playout;
 mod power;
 mod records;
-mod screen;
+mod scale;
 mod settings;
 mod share;
 mod sound;
@@ -33,7 +34,7 @@ use ecg_core::{
     live::{Command, Message},
     protocol,
 };
-use slint::{Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use slint::{platform::WindowEvent, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use playout::Playout;
 use sound::Sound;
 use settings::{Settings, DISPLAY_OFF, GAINS, POWER_OFF, SPEEDS, STANDBY, ZONES};
@@ -200,10 +201,9 @@ impl State {
             self.show_pages(ui);
         }
         if dark != (self.stage != Stage::Active) {
+            // Nur schwarz zeichnen: HDMI abzuschalten hat den Touch-Controller aufgehängt
             ui.set_asleep(dark);
-            if let Err(error) = screen::set(!dark) {
-                eprintln!("Bildschirm: {error}");
-            }
+            eprintln!("Anzeige {}", if dark { "aus" } else { "an" });
         }
         if stage >= Stage::Standby && self.stage < Stage::Standby && ui.get_running() {
             self.resume = true;
@@ -514,10 +514,6 @@ fn main() -> Result<(), slint::PlatformError> {
         sending: None,
         upload: Default::default(),
     }));
-    // falls der letzte Lauf bei dunklem Bildschirm endete
-    if let Err(error) = screen::set(true) {
-        eprintln!("Bildschirm: {error}");
-    }
     ui.set_zones(ModelRc::new(VecModel::from(ZONES.iter().map(|&z| SharedString::from(z)).collect::<Vec<_>>())));
     state.borrow_mut().apply(&ui, false);
     state.borrow_mut().show(&ui, if settings.single_lead { View::Single } else { View::Six });
@@ -616,6 +612,20 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     bind(&ui, &state, &daemon);
+    let (weak, shared, link) = (ui.as_weak(), state.clone(), daemon.clone());
+    ui.on_key_input(move |text| {
+        let (Some(ui), Some(press)) = (weak.upgrade(), input::press(&text)) else { return };
+        {
+            let mut state = shared.borrow_mut();
+            // wie bei Touch: der erste Tastendruck weckt nur
+            let asleep = state.stage != Stage::Active;
+            state.touch(&ui, &link);
+            if asleep || input::typing(&ui, &mut state, press) {
+                return;
+            }
+        }
+        input::shortcut(&ui, press);
+    });
     let (weak, shared) = (ui.as_weak(), state.clone());
     ui.on_select_zone(move |index| {
         let Some(ui) = weak.upgrade() else { return };
@@ -668,5 +678,12 @@ fn main() -> Result<(), slint::PlatformError> {
             state.tick(&ui, elapsed, &sound);
         }
     });
-    ui.run()
+    ui.show()?;
+    let size = ui.window().size();
+    let scale_factor = scale::factor(size.width, size.height);
+    if scale_factor != 1.0 {
+        eprintln!("Bildschirm {}x{}, Skalierung {scale_factor}", size.width, size.height);
+        ui.window().dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+    }
+    slint::run_event_loop()
 }

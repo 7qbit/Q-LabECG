@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "ecg-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "sha2 0.10.9",
@@ -1143,7 +1143,7 @@ dependencies = [
 
 [[package]]
 name = "ecg-display"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "alsa",
  "ecg-core",
@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "ecgd"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "bluer",

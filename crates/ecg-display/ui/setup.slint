@@ -131,8 +131,8 @@ export component SetupPage inherits Rectangle {
         Key { x: 32px; y: 124px; width: 300px; height: 88px; label: "DISPLAY AUS"; value: root.display-off; clicked => { root.next-display-off(); } }
         Key { x: 352px; y: 124px; width: 300px; height: 88px; label: "STANDBY"; value: root.standby; clicked => { root.next-standby(); } }
         Key { x: 672px; y: 124px; width: 300px; height: 88px; label: "AUTOMATISCH AUSSCHALTEN"; value: root.auto-off; clicked => { root.next-auto-off(); } }
-        Note { y: 248px; text: "Display aus: Der Bildschirm wird dunkel. Berühren oder eine sendende Kardia weckt ihn."; }
-        Note { y: 284px; text: "Standby: Zusätzlich wird nicht mehr nach der Kardia gesucht. Nur Berühren weckt."; }
+        Note { y: 248px; text: "Display aus: Der Bildschirm wird schwarz, die Beleuchtung kann anbleiben. Berühren, Mausklick oder Taste weckt ihn."; }
+        Note { y: 284px; text: "Standby: Zusätzlich wird eine laufende Suche nach der Kardia angehalten und beim Wecken fortgesetzt."; }
         Note { y: 320px; text: "Ausschalten: Das Gerät fährt herunter. Zum Einschalten muss der Strom kurz getrennt werden."; }
     }
     if root.page == 5: Rectangle {

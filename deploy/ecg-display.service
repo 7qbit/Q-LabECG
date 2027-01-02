@@ -11,6 +11,8 @@ User=pi
 SupplementaryGroups=video input render audio
 # LINUXFB: Im KMS-Pfad von Slint 1.19 (drei Puffer) zeichnet der Software-Renderer jedes Bild komplett neu.
 Environment=SLINT_BACKEND=linuxkms-software SLINT_BACKEND_LINUXFB=1
+# Layout einer angeschlossenen Tastatur
+Environment=XKB_DEFAULT_LAYOUT=de
 # Konsole leeren und Cursor ausblenden, sonst scheint er durch
 ExecStartPre=+/bin/sh -c 'printf "\\033[?25l\\033[2J" > /dev/tty1'
 # Grafikmodus (KDSETMODE): Meldungen der Konsole überschreiben die Anzeige sonst beim Start
@@ -18,6 +20,9 @@ ExecStartPre=+/usr/bin/python3 -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/t
 ExecStopPost=+/usr/bin/python3 -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty1", os.O_WRONLY), 0x4B3A, 0)'
 Restart=always
 RestartSec=3
+# Obergrenze, falls eine Fehlerschleife das Protokoll fluten will
+LogRateLimitIntervalSec=10min
+LogRateLimitBurst=100
 NoNewPrivileges=yes
 StateDirectory=ecg-display
 # Aufnahmen und Profil sind Gesundheitsdaten
