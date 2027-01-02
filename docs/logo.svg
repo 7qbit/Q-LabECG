@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Q-LabECG">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="32" y1="24" x2="224" y2="232"><stop offset="0" stop-color="#2fc4a5"/><stop offset="1" stop-color="#0a7cf0"/></linearGradient>
+</defs>
+<g fill="none" stroke="url(#g)" stroke-linecap="round" stroke-linejoin="round">
+<path stroke-width="24" d="M224 112 C218 60 178 26 128 26 C72 26 26 72 26 128 C26 184 72 230 128 230 C146 230 162 226 176 218"/>
+<path stroke-width="18" d="M58 134 H86 L100 114 L116 178 L138 66 L158 156 L170 134 H188 L232 214"/>
+</g>
+</svg>

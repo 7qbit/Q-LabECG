@@ -1,27 +1,4 @@
-component Card inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <color> accent: white;
-    background: #23222a;
-    border-radius: 12px;
-    drop-shadow-blur: 4px; drop-shadow-offset-y: 2px; drop-shadow-color: #0003;
-    Text { x: 12px; y: 6px; text: root.label; color: #cbcbcb; font-size: 13px; }
-    Text { x: 12px; y: 26px; text: root.value; color: root.accent; font-size: 26px; font-weight: 700; }
-}
-
-component NavButton inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <bool> active;
-    callback clicked;
-    width: 96px;
-    height: 88px;
-    border-radius: 12px;
-    background: touch.pressed ? #55535f : root.active ? #f8f8f8 : #33323c;
-    Text { y: 18px; width: parent.width; horizontal-alignment: center; text: root.label; font-size: 18px; font-weight: 700; color: root.active ? #23222a : white; }
-    Text { y: 50px; width: parent.width; horizontal-alignment: center; text: root.value; font-size: 13px; color: root.active ? #55535f : #cbcbcb; }
-    touch := TouchArea { clicked => { root.clicked(); } }
-}
+import { Theme, Key, Card } from "theme.slint";
 
 export component Main inherits Window {
     in property <[image]> tiles;
@@ -38,6 +15,7 @@ export component Main inherits Window {
     in property <bool> running;
     in property <bool> single-mode;
     in property <bool> beat;
+    in-out property <bool> dark <=> Theme.dark;
     in-out property <bool> show-hint;
     out property <bool> paused;
     out property <bool> sound: true;
@@ -46,34 +24,33 @@ export component Main inherits Window {
     callback set-single(bool);
     callback tap-lane(int);
     callback next-gain;
+    callback toggle-theme;
 
     preferred-width: 1280px;
     preferred-height: 800px;
-    background: #e3e0dc;
+    default-font-family: "Arimo";
+    background: Theme.background;
 
     // Navigation
-    Rectangle {
-        x: 0px; y: 0px; width: 112px; height: parent.height; background: #23222a;
-        Text { y: 12px; width: parent.width; horizontal-alignment: center; text: "Q-LabECG"; color: white; font-size: 16px; font-weight: 700; }
-        NavButton { x: 8px; y: 44px; label: root.running ? "Stop" : "Live"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
-        NavButton { x: 8px; y: 140px; label: "6 Kanal"; value: "mit Bein"; active: !root.single-mode; clicked => { root.set-single(false); } }
-        NavButton { x: 8px; y: 236px; label: "1 Kanal"; value: "nur Daumen"; active: root.single-mode; clicked => { root.set-single(true); } }
-        NavButton { x: 8px; y: 348px; label: "Skala"; value: root.gain; clicked => { root.next-gain(); } }
-        NavButton { x: 8px; y: 444px; label: "Pause"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
-        NavButton { x: 8px; y: 556px; label: "Ton"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.sound = !root.sound; } }
-        NavButton { x: 8px; y: 652px; label: "Blinken"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.blink = !root.blink; } }
-    }
+    Image { x: 28px; y: 8px; width: 56px; height: 56px; source: @image-url("img/logo.png"); }
+    Text { x: 0px; y: 68px; width: 112px; horizontal-alignment: center; text: "Q-LabECG"; color: Theme.text; font-family: "Orbitron"; font-size: 13px; font-weight: 700; }
+    Key { x: 8px; y: 90px; width: 96px; height: 76px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
+    Key { x: 8px; y: 172px; width: 96px; height: 76px; label: "6 KANAL"; value: "mit Bein"; active: !root.single-mode; clicked => { root.set-single(false); } }
+    Key { x: 8px; y: 254px; width: 96px; height: 76px; label: "1 KANAL"; value: "nur Daumen"; active: root.single-mode; clicked => { root.set-single(true); } }
+    Key { x: 8px; y: 344px; width: 96px; height: 76px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
+    Key { x: 8px; y: 426px; width: 96px; height: 76px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
+    Key { x: 8px; y: 516px; width: 96px; height: 76px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.sound = !root.sound; } }
+    Key { x: 8px; y: 598px; width: 96px; height: 76px; label: "BLINKEN"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.blink = !root.blink; } }
+    Key { x: 8px; y: 702px; width: 96px; height: 76px; label: Theme.dark ? "HELL" : "DUNKEL"; value: "Design"; clicked => { root.toggle-theme(); } }
 
-    Card { x: 124px; y: 8px; width: 250px; height: 64px; label: "Status"; value: root.status; accent: root.status == "Live" ? #7dffa8 : #7db4ff; }
-    Card { x: 382px; y: 8px; width: 170px; height: 64px; label: "Puls /min"; value: root.bpm;
-        Text { x: parent.width - 52px; y: 8px; text: "♥"; font-size: 38px; color: root.beat ? #ff4d5e : #55535f; }
+    Card { x: 120px; y: 8px; width: 274px; height: 64px; label: "STATUS"; value: root.status; accent: root.status == "Live" ? Theme.ok : Theme.info; }
+    Card { x: 402px; y: 8px; width: 160px; height: 64px; label: "PULS /MIN"; value: root.bpm;
+        Text { x: parent.width - 50px; y: 8px; text: "♥"; font-size: 38px; color: root.beat ? #ff4d5e : Theme.muted; }
     }
-    Card { x: 560px; y: 8px; width: 130px; height: 64px; label: "RMSSD ms"; value: root.rmssd; }
-    Card { x: 698px; y: 8px; width: 150px; height: 64px; label: "Signal"; value: root.signal; }
-    Card { x: 856px; y: 8px; width: 110px; height: 64px; label: "Akku"; value: root.battery; }
-    Rectangle {
-        x: 974px; y: 8px; width: 294px; height: 64px; background: #23222a; border-radius: 12px;
-        Text { x: 12px; y: 4px; text: "Pulsverlauf, 2 min"; color: #cbcbcb; font-size: 12px; }
+    Card { x: 570px; y: 8px; width: 120px; height: 64px; label: "RMSSD MS"; value: root.rmssd; }
+    Card { x: 698px; y: 8px; width: 150px; height: 64px; label: "SIGNAL"; value: root.signal; }
+    Card { x: 856px; y: 8px; width: 110px; height: 64px; label: "AKKU"; value: root.battery; }
+    Card { x: 974px; y: 8px; width: 294px; height: 64px; label: "PULSVERLAUF, 2 MIN";
         Image { x: 27px; y: 19px; width: 240px; height: 42px; source: root.trend; }
     }
 
@@ -81,29 +58,27 @@ export component Main inherits Window {
     for lead[l] in root.leads: Rectangle {
         x: 126px; y: 80px + l * (root.lane-height + root.lane-gap); width: 1140px; height: root.lane-height;
         for t in 19: Image { x: t * 60px; y: 0px; width: 60px; height: parent.height; source: root.tiles[l * 19 + t]; }
-        Rectangle { x: 6px; y: 6px; width: 52px; height: 26px; border-radius: 6px; background: #23222a;
-            Text { text: lead; color: white; font-size: 16px; }
+        Rectangle { x: 6px; y: 6px; width: 52px; height: 26px; border-radius: 6px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+            Text { text: lead; color: Theme.text; font-size: 15px; font-weight: 700; }
         }
         TouchArea { clicked => { root.tap-lane(l); } }
     }
-    Text { x: 126px; y: 779px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · 25 mm/s · 0,5-40 Hz"; color: #23222a; font-size: 13px; }
+    Text { x: 126px; y: 780px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · 25 mm/s · 0,5-40 Hz"; color: Theme.muted; font-size: 12px; }
 
     // Einmalige Meldung nach Signalverlust
     if root.show-hint: Rectangle {
-        background: #0008;
+        background: #000a;
         TouchArea { }
         Rectangle {
-            width: 620px; height: 300px; border-radius: 12px; background: #f8f8f8;
-            Text { x: 32px; y: 28px; text: "Kein sauberes Signal"; font-size: 28px; font-weight: 700; color: #23222a; }
-            Text { x: 32px; y: 84px; width: parent.width - 64px; wrap: word-wrap; font-size: 20px; color: #23222a;
+            width: 620px; height: 300px; border-radius: 12px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+            drop-shadow-blur: 20px; drop-shadow-offset-y: 8px; drop-shadow-color: #0008;
+            Text { x: 32px; y: 28px; text: "Kein sauberes Signal"; font-size: 28px; font-weight: 700; color: Theme.text; }
+            Text { x: 32px; y: 84px; width: parent.width - 64px; wrap: word-wrap; font-size: 20px; color: Theme.text;
                 text: root.single-mode
-                    ? "Bitte das Gerät neu greifen: beide Daumen ruhig auf die oberen Elektroden.\n\nDann links auf „Live“ tippen."
-                    : "Bitte das Gerät neu aufsetzen: Daumen auf die oberen Elektroden, Unterseite auf die nackte Haut am linken Bein.\n\nDann links auf „Live“ tippen.";
+                    ? "Bitte das Gerät neu greifen: beide Daumen ruhig auf die oberen Elektroden.\n\nDann links auf „LIVE“ tippen."
+                    : "Bitte das Gerät neu aufsetzen: Daumen auf die oberen Elektroden, Unterseite auf die nackte Haut am linken Bein.\n\nDann links auf „LIVE“ tippen.";
             }
-            Rectangle { x: parent.width - 172px; y: parent.height - 72px; width: 140px; height: 52px; border-radius: 12px; background: #23222a;
-                Text { text: "OK"; color: white; font-size: 20px; }
-                TouchArea { clicked => { root.show-hint = false; } }
-            }
+            Key { x: parent.width - 172px; y: parent.height - 76px; width: 140px; height: 54px; label: "OK"; clicked => { root.show-hint = false; } }
         }
     }
 }

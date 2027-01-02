@@ -1,4 +1,6 @@
-# Q-LabECG
+<p align="center"><img src="docs/logo.png" alt="Q-LabECG" width="128"></p>
+
+<h1 align="center">Q-LabECG</h1>
 
 > ⚠️ **Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.**
 >
@@ -61,6 +63,8 @@ Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt
 GitHub-Release mit `gh release create v0.1.0 --notes-from-tag`.
 
 ## Lizenz und Quellen
+
+Schriften Arimo und Orbitron: SIL Open Font License, Texte in `crates/ecg-display/ui/fonts/`.
 
 GPL-3.0, siehe `LICENSE`. Inoffiziell, nicht mit AliveCor verbunden oder von AliveCor unterstützt.
 

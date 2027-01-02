@@ -21,6 +21,7 @@ use ecg_core::{
     protocol,
 };
 use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use sweep::{Palette, DARK, LIGHT};
 use traces::{lane_height, Traces, LANE_GAP};
 
 slint::include_modules!();
@@ -42,6 +43,7 @@ struct State {
     view: View,
     gain: usize,
     traces: Traces,
+    palette: Palette,
     tiles: Rc<VecModel<Image>>,
     trend: VecDeque<Option<f32>>,
     live: bool,
@@ -63,7 +65,7 @@ impl State {
         ui.set_tiles(ModelRc::from(self.tiles.clone()));
         ui.set_leads(ModelRc::new(VecModel::from(names)));
         ui.set_single_mode(view == View::Single);
-        self.traces = Traces::new(leads);
+        self.traces = Traces::new(leads, self.palette);
         self.traces.publish(&self.tiles);
     }
 
@@ -212,7 +214,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let state = Rc::new(RefCell::new(State {
         view: View::Six,
         gain: 0,
-        traces: Traces::new(ALL.to_vec()),
+        traces: Traces::new(ALL.to_vec(), DARK),
+        palette: DARK,
         tiles: Rc::default(),
         trend: VecDeque::new(),
         live: false,
@@ -250,6 +253,17 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut state = shared.borrow_mut();
         state.gain = (state.gain + 1) % GAINS.len();
         ui.set_gain(format!("{} mm/mV", GAINS[state.gain]).into());
+    });
+
+    let (weak, shared) = (ui.as_weak(), state.clone());
+    ui.on_toggle_theme(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let dark = !ui.get_dark();
+        ui.set_dark(dark);
+        let mut state = shared.borrow_mut();
+        state.palette = if dark { DARK } else { LIGHT };
+        let palette = state.palette;
+        state.traces.set_palette(palette);
     });
 
     let inbox = daemon.receive();

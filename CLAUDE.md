@@ -31,6 +31,8 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - Polarität in II plausibel. Kanalzuordnung bestätigt (0 = I, 1 = II). **Skala offen**, siehe `docs/PLAN.md`.
 - Rust-Live-Version läuft (`crates/`, `deploy/`, Autostart): Sweep mit Software-Renderer ~32-42 % eines Kerns, `ecgd` unter 2 %. Tests: `cargo test` im Container.
 - Anzeige: Seitenleiste, 6 Kanal / Fokus (Antippen) / 1 Kanal (I), mm-Raster, Ton, Blinken; Trennung nach 3 s schlechtem Signal (`quality.rs`, 6 s Schonfrist), Neustart per "Live". Schwellen an echter Hardware prüfen.
+- Design nach colorpalette.pro (`ui/theme.slint`), Dunkel ist Standard, Hell per Taste. Logo: `docs/logo.svg`.
+- Kardia bleibt für BlueZ verbunden, wenn ein Prozess hart endet, und sendet dann nicht: `ecgd` trennt beim Beenden und vor jeder Suche.
 - Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 
 ## Nächste Schritte

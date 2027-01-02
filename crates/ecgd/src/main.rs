@@ -19,6 +19,7 @@ use futures::{pin_mut, StreamExt};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::UnixListener,
+    signal::unix::{signal, SignalKind},
     sync::{broadcast, watch},
     time::timeout,
 };
@@ -73,6 +74,27 @@ async fn main() -> Result<()> {
     serve(hub.clone()).await?;
     let adapter = bluer::Session::new().await?.default_adapter().await?;
     adapter.set_powered(true).await?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    tokio::select! {
+        result = run(&adapter, &hub) => result,
+        _ = terminate.recv() => release(&adapter).await,
+    }
+}
+
+/// Trennt eine noch verbundene Kardia. Verbunden sendet sie keine Werbesignale
+/// und würde bei der Suche nie gefunden.
+async fn release(adapter: &Adapter) -> Result<()> {
+    for address in adapter.device_addresses().await? {
+        let device = adapter.device(address)?;
+        let kardia = device.name().await?.is_some_and(|n| n.starts_with("Kardia"));
+        if kardia && device.is_connected().await? {
+            device.disconnect().await?;
+        }
+    }
+    Ok(())
+}
+
+async fn run(adapter: &Adapter, hub: &Hub) -> Result<()> {
     let mut control = hub.control.subscribe();
     let mut lost = false;
     loop {
@@ -84,7 +106,7 @@ async fn main() -> Result<()> {
         hub.set_status(Message::Searching);
         let stopped = async { control.wait_for(|c| !c.run).await.map(drop) };
         tokio::select! {
-            result = session(&adapter, &hub) => match result {
+            result = session(adapter, hub) => match result {
                 // Nach bestehender Messung nicht von selbst neu verbinden
                 Ok(()) => {
                     lost = true;
@@ -142,6 +164,7 @@ async fn serve(hub: Hub) -> Result<()> {
 
 /// Wartet, bis eine Kardia sendet (nur bei berührten Elektroden).
 async fn find(adapter: &Adapter) -> Result<(Device, String)> {
+    release(adapter).await?;
     let events = adapter.discover_devices_with_changes().await?;
     pin_mut!(events);
     while let Some(event) = events.next().await {

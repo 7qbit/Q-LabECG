@@ -2,7 +2,7 @@
 use ecg_core::{filter::Monitor, protocol};
 use slint::{Model, VecModel, Image};
 
-use crate::sweep::{Sweep, NO_SIGNAL, PX_PER_MM, SIGNAL, TILES, WIDTH};
+use crate::sweep::{Palette, Sweep, PX_PER_MM, TILES, WIDTH};
 
 const FS: f32 = protocol::SAMPLE_RATE_HZ as f32;
 const MM_PER_SECOND: f32 = 25.0;
@@ -17,6 +17,7 @@ pub fn lane_height(lanes: usize) -> usize {
 }
 
 pub struct Traces {
+    palette: Palette,
     filters: [Monitor; 2],
     /// Indizes der sichtbaren Ableitungen.
     leads: Vec<usize>,
@@ -27,11 +28,12 @@ pub struct Traces {
 }
 
 impl Traces {
-    pub fn new(leads: Vec<usize>) -> Self {
+    pub fn new(leads: Vec<usize>, palette: Palette) -> Self {
         let height = lane_height(leads.len());
         Self {
+            palette,
             filters: [Monitor::new(FS), Monitor::new(FS)],
-            sweeps: leads.iter().map(|_| Sweep::new(height)).collect(),
+            sweeps: leads.iter().map(|_| Sweep::new(height, palette)).collect(),
             range: vec![(f32::MAX, f32::MIN); leads.len()],
             leads,
             phase: 0.0,
@@ -59,18 +61,24 @@ impl Traces {
         while self.phase >= 1.0 {
             self.phase -= 1.0;
             for (sweep, range) in self.sweeps.iter_mut().zip(&mut self.range) {
-                sweep.push(range.0, range.1, SIGNAL);
+                sweep.push(range.0, range.1, sweep.palette.signal);
                 *range = (f32::MAX, f32::MIN);
             }
         }
+    }
+
+    /// Neues Papier in anderen Farben; alte Kurven entfallen.
+    pub fn set_palette(&mut self, palette: Palette) {
+        self.palette = palette;
+        self.blank();
     }
 
     /// Entfernt alle Kurven und zeigt sofort die blaue Nulllinie.
     pub fn blank(&mut self) {
         let height = lane_height(self.leads.len());
         for sweep in &mut self.sweeps {
-            *sweep = Sweep::new(height);
-            (0..WIDTH).for_each(|_| sweep.push(0.0, 0.0, NO_SIGNAL));
+            *sweep = Sweep::new(height, self.palette);
+            (0..WIDTH).for_each(|_| sweep.push(0.0, 0.0, self.palette.no_signal));
         }
     }
 
@@ -79,7 +87,7 @@ impl Traces {
         self.flat_phase += seconds * MM_PER_SECOND * PX_PER_MM as f32;
         while self.flat_phase >= 1.0 {
             self.flat_phase -= 1.0;
-            self.sweeps.iter_mut().for_each(|s| s.push(0.0, 0.0, NO_SIGNAL));
+            self.sweeps.iter_mut().for_each(|s| s.push(0.0, 0.0, s.palette.no_signal));
         }
     }
 
