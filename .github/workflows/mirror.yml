@@ -42,8 +42,7 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > ~/.ssh/codeberg
           chmod 600 ~/.ssh/codeberg
           # fester Host-Schlüssel, siehe https://docs.codeberg.org/security/ssh-fingerprint/
-          echo "# codeberg.org:22 SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1
-codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB" > ~/.ssh/known_hosts
+          echo "codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB" > ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/codeberg -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
 
           # bewusst ohne --force: nie Verlauf auf Codeberg überschreiben
