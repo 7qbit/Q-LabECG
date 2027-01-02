@@ -1,0 +1,56 @@
+component Card inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    background: #23222a;
+    border-radius: 12px;
+    Text { x: 12px; y: 6px; text: root.label; color: #cbcbcb; font-size: 14px; }
+    Text { x: 12px; y: 26px; text: root.value; color: white; font-size: 26px; }
+}
+
+component Button inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    border-radius: 12px;
+    background: touch.pressed ? #555 : #3a3944;
+    Text { text: root.text; color: white; font-size: 20px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Main inherits Window {
+    // 6 Ableitungen zu je 10 Kacheln: nur geänderte Kacheln werden neu gezeichnet
+    in property <[image]> tiles;
+    in property <image> trend;
+    in property <string> state: "Starte ...";
+    in property <string> bpm: "--";
+    in property <string> rmssd: "--";
+    in property <string> battery: "--";
+    in property <string> signal: "--";
+    in property <string> gain: "x1";
+    in property <bool> paused;
+    callback toggle-pause;
+    callback next-gain;
+
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: #e3e0dc;
+
+    Card { x: 12px; y: 8px; width: 250px; height: 64px; label: "Status"; value: root.state; }
+    Card { x: 270px; y: 8px; width: 130px; height: 64px; label: "Puls /min"; value: root.bpm; }
+    Card { x: 408px; y: 8px; width: 130px; height: 64px; label: "RMSSD ms"; value: root.rmssd; }
+    Card { x: 546px; y: 8px; width: 160px; height: 64px; label: "Signal"; value: root.signal; }
+    Card { x: 714px; y: 8px; width: 100px; height: 64px; label: "Akku"; value: root.battery; }
+    Rectangle {
+        x: 822px; y: 8px; width: 240px; height: 64px; background: #23222a; border-radius: 12px;
+        Text { x: 8px; y: 4px; text: "Puls, 2 min"; color: #cbcbcb; font-size: 12px; }
+        Image { x: 0px; y: 18px; width: 240px; height: 42px; source: root.trend; }
+    }
+    Button { x: 1070px; y: 8px; width: 90px; height: 64px; text: root.gain; clicked => { root.next-gain(); } }
+    Button { x: 1168px; y: 8px; width: 100px; height: 64px; text: root.paused ? "Weiter" : "Pause"; clicked => { root.toggle-pause(); } }
+
+    for lead[l] in ["I", "II", "III", "aVR", "aVL", "aVF"]: Rectangle {
+        x: 12px; y: 80px + l * 116px; width: 1256px; height: 112px; background: #23222a; border-radius: 12px;
+        for t in 10: Image { x: 64px + t * 118px; y: 0px; width: 118px; height: 112px; source: root.tiles[l * 10 + t]; }
+        Text { x: 12px; y: 8px; text: lead; color: #cbcbcb; font-size: 18px; }
+    }
+    Text { y: 778px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert, 0,5-40 Hz."; color: #23222a; font-size: 14px; }
+}

@@ -29,6 +29,8 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - Bonden braucht einen registrierten Agent (`agent NoInputNoOutput`, `default-agent`) in derselben `bluetoothctl`-Sitzung wie `pair`.
 - Erste Aufnahme an echter Hardware (60 s): ~299 Hz, max. Lücke ~90 ms, 0 ungültige Pakete. Paketgrößen meist 36 und 72 Bytes, vereinzelt 40/52/68.
 - Polarität in II plausibel. Kanalzuordnung bestätigt (0 = I, 1 = II). **Skala offen**, siehe `docs/PLAN.md`.
+- Rust-Live-Version läuft (`crates/`, `deploy/`, Autostart): Sweep mit Software-Renderer ~32-42 % eines Kerns, `ecgd` unter 2 %. Tests: `cargo test` im Container.
+- Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 
 ## Nächste Schritte
 1. Aufnahme unter WLAN-Last wiederholen.

@@ -1,0 +1,18 @@
+[Unit]
+Description=Q-LabECG Anzeige (technisches Experiment, kein Medizinprodukt)
+After=ecgd.service
+Wants=ecgd.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+ExecStart=/usr/local/bin/ecg-display
+User=pi
+SupplementaryGroups=video input render
+Environment=SLINT_BACKEND=linuxkms-software SLINT_DRM_MODE=9
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

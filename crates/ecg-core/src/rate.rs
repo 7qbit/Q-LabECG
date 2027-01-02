@@ -1,0 +1,106 @@
+//! Herzfrequenz aus Flankenenergie (vereinfacht nach Pan-Tompkins). Nur ein technischer Messwert.
+use std::collections::VecDeque;
+
+const HISTORY: usize = 8;
+
+pub struct RateDetector {
+    fs: f32,
+    previous: f32,
+    window: VecDeque<f32>,
+    sum: f32,
+    peak: f32,
+    n: u64,
+    last_beat: Option<u64>,
+    rr: VecDeque<f32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rhythm {
+    pub bpm: f32,
+    /// RMSSD der letzten RR-Abstände in ms.
+    pub rmssd_ms: f32,
+}
+
+impl RateDetector {
+    pub fn new(fs: f32) -> Self {
+        Self { fs, previous: 0.0, window: VecDeque::new(), sum: 0.0, peak: 0.0, n: 0, last_beat: None, rr: VecDeque::new() }
+    }
+
+    /// Erwartet ein gefiltertes Signal.
+    pub fn step(&mut self, x: f32) {
+        self.n += 1;
+        let slope = (x - self.previous).powi(2);
+        self.previous = x;
+        self.window.push_back(slope);
+        self.sum += slope;
+        if self.window.len() > (0.12 * self.fs) as usize {
+            self.sum -= self.window.pop_front().unwrap_or(0.0);
+        }
+        // Schwelle folgt der Spitzenenergie und klingt in wenigen Sekunden ab
+        self.peak = (self.peak * (1.0 - 0.5 / self.fs)).max(self.sum);
+        let since = self.last_beat.map(|b| (self.n - b) as f32 / self.fs);
+        // erste Sekunde: Filter schwingt ein
+        if self.n < self.fs as u64 || self.sum <= 0.4 * self.peak || since.is_some_and(|s| s < 0.3) {
+            return;
+        }
+        match since {
+            Some(s) if s <= 2.0 => {
+                self.rr.push_back(s * 1000.0);
+                if self.rr.len() > HISTORY {
+                    self.rr.pop_front();
+                }
+            }
+            Some(_) => self.rr.clear(),
+            None => {}
+        }
+        self.last_beat = Some(self.n);
+    }
+
+    /// `None`, solange zu wenige Schläge vorliegen oder seit 3 s keiner kam.
+    pub fn rhythm(&self) -> Option<Rhythm> {
+        let stale = self.last_beat.is_none_or(|b| (self.n - b) as f32 > 3.0 * self.fs);
+        if self.rr.len() < 4 || stale {
+            return None;
+        }
+        let mut sorted: Vec<f32> = self.rr.iter().copied().collect();
+        sorted.sort_by(f32::total_cmp);
+        let squares: f32 = self.rr.iter().zip(self.rr.iter().skip(1)).map(|(a, b)| (b - a).powi(2)).sum();
+        Some(Rhythm {
+            bpm: 60_000.0 / sorted[sorted.len() / 2],
+            rmssd_ms: (squares / (self.rr.len() - 1) as f32).sqrt(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filter::Monitor;
+
+    /// Künstliche Zacken mit breiter Nachwelle, die nicht mitgezählt werden darf.
+    fn run(bpm: f32, seconds: f32) -> Option<Rhythm> {
+        let (mut filter, mut detector) = (Monitor::new(300.0), RateDetector::new(300.0));
+        for n in 0..(300.0 * seconds) as u32 {
+            let t = (n as f32 / 300.0) % (60.0 / bpm) - 0.2;
+            let v = 3000.0 * (-(t / 0.012).powi(2)).exp() + 900.0 * (-((t - 0.25) / 0.05).powi(2)).exp();
+            detector.step(filter.step(v));
+        }
+        detector.rhythm()
+    }
+
+    #[test]
+    fn counts_beats_not_trailing_waves() {
+        for bpm in [50.0, 75.0, 120.0] {
+            let found = run(bpm, 12.0).expect("Rhythmus");
+            assert!((found.bpm - bpm).abs() < 2.0, "{bpm}: {found:?}");
+            assert!(found.rmssd_ms < 15.0);
+        }
+    }
+
+    #[test]
+    fn silence_has_no_rate() {
+        let mut detector = RateDetector::new(300.0);
+        (0..3000).for_each(|_| detector.step(0.0));
+        assert_eq!(detector.rhythm(), None);
+    }
+}

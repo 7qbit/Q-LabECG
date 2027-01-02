@@ -1,0 +1,17 @@
+[Unit]
+Description=Q-LabECG Aufnahmedienst (technisches Experiment, kein Medizinprodukt)
+After=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+ExecStart=/usr/local/bin/ecgd
+User=pi
+RuntimeDirectory=ecgd
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

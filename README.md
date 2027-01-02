@@ -45,6 +45,16 @@ Alle drei Kontakte (beide Daumen/Finger, linkes Bein) halten.
 
 Der Empfangszeitstempel zeigt Stockungen, aber keine sicheren Verluste: ein Sequenzzähler ist nicht bekannt.
 
+## 📺 Live-Anzeige (Rust)
+
+Dienst `ecgd` liest die Kardia, `ecg-display` zeigt 6 Ableitungen ohne Desktop. Noch ohne Speicherung. Die Skala ist unkalibriert.
+
+    docker build -t qlabecg-build -f Containerfile .
+    docker run --rm -v "$PWD":/src qlabecg-build cargo build --release
+
+Auf den Pi: die beiden Programme aus `target/release/` nach `/usr/local/bin/`, die Units aus `deploy/` nach `/etc/systemd/system/`, dann `sudo systemctl enable --now ecgd ecg-display`.
+`SLINT_DRM_MODE` in der Display-Unit hängt vom Bildschirm ab. Solange `ecgd` läuft, nicht gleichzeitig `record.py` starten.
+
 ## Releases
 
 Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an.

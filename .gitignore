@@ -16,3 +16,6 @@ pi_zero_os/
 
 # Persönliche Referenzdaten
 backup/
+
+# Rust
+target/
