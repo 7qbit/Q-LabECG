@@ -1,4 +1,6 @@
-import { Theme, Key, Card, Shadow } from "theme.slint";
+import { Theme, Key, Card, Shadow, Activity } from "theme.slint";
+import { SetupPage, Row } from "setup.slint";
+export { Activity }
 
 export struct Head { x: length, y: length }
 
@@ -37,6 +39,33 @@ export component Main inherits Window {
     callback next-speed;
     callback toggle-theme;
 
+    // Uhr
+    in property <string> date;
+    in property <string> time;
+    // Aufnahmedauer in Sekunden, 0 = Live ohne Aufnahme
+    in property <int> duration;
+    in property <string> duration-text: "aus (Live)";
+    callback set-duration(int);
+    property <bool> ask-duration;
+    // Setup
+    in-out property <bool> setup;
+    in-out property <int> page;
+    in property <[Row]> network;
+    in property <[Row]> hardware;
+    in property <[Row]> software;
+    in property <[string]> zones;
+    in property <int> zone;
+    in property <string> display-off;
+    in property <string> standby;
+    in property <string> auto-off;
+    in property <bool> synced;
+    callback select-zone(int);
+    callback next-display-off;
+    callback next-standby;
+    callback next-auto-off;
+    // Anzeige dunkel: Die erste Berührung weckt nur
+    in property <bool> asleep;
+
     preferred-width: 1280px;
     preferred-height: 800px;
     default-font-family: "Arimo";
@@ -45,40 +74,55 @@ export component Main inherits Window {
     // Navigation
     Image { x: 28px; y: 8px; width: 56px; height: 56px; source: @image-url("img/logo.png"); }
     Text { x: 0px; y: 68px; width: 112px; horizontal-alignment: center; text: "Q-LabECG"; color: Theme.text; font-family: "Orbitron"; font-size: 13px; font-weight: 700; }
-    Key { x: 8px; y: 90px; width: 96px; height: 64px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; lamp: root.running ? #3ddc84 : #ff4d5e; lamp-size: root.running ? 9px : 7px; clicked => { root.toggle-live(); } }
-    Key { x: 8px; y: 160px; width: 96px; height: 64px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
-    Key { x: 8px; y: 236px; width: 96px; height: 64px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
-    Key { x: 8px; y: 306px; width: 96px; height: 64px; label: "TEMPO"; value: root.speed; clicked => { root.next-speed(); } }
-    Key { x: 8px; y: 376px; width: 96px; height: 64px; label: "GLÄTTEN"; value: root.smooth ? "an" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
-    Key { x: 8px; y: 446px; width: 96px; height: 64px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
-    Key { x: 8px; y: 522px; width: 96px; height: 64px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
-    Key { x: 8px; y: 698px; width: 96px; height: 38px; label: Theme.dark ? "HELL" : "DUNKEL"; clicked => { root.toggle-theme(); } }
-    Key { x: 8px; y: 744px; width: 96px; height: 38px; label: "AUS"; face: Theme.danger; ink: white; clicked => { root.ask-power = true; } }
+    if !root.setup: Rectangle {
+        Key { x: 8px; y: 90px; width: 96px; height: 63px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; has-lamp: true; lamp: root.running ? #3ddc84 : #ff4d5e; lamp-size: root.running ? 5px : 4px; clicked => { root.toggle-live(); } }
+        Key { x: 8px; y: 161px; width: 96px; height: 63px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
+        Key { x: 8px; y: 232px; width: 96px; height: 63px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
+        Key { x: 8px; y: 303px; width: 96px; height: 63px; label: "TEMPO"; value: root.speed; clicked => { root.next-speed(); } }
+        Key { x: 8px; y: 374px; width: 96px; height: 63px; label: "GLÄTTEN"; value: root.smooth ? "an" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
+        Key { x: 8px; y: 445px; width: 96px; height: 63px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
+        Key { x: 8px; y: 516px; width: 96px; height: 63px; label: "DAUER"; value: root.duration-text; active: root.duration > 0; clicked => { root.ask-duration = true; } }
+        Key { x: 8px; y: 587px; width: 96px; height: 63px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
+        Key { x: 8px; y: 658px; width: 96px; height: 38px; label: Theme.dark ? "HELL" : "DUNKEL"; clicked => { root.toggle-theme(); } }
+        Key { x: 8px; y: 704px; width: 96px; height: 38px; label: "⚙ SETUP"; clicked => { root.page = 0; root.setup = true; } }
+    }
+    if root.setup: Rectangle {
+        Key { x: 8px; y: 90px; width: 96px; height: 63px; label: "ZURÜCK"; clicked => { root.setup = false; } }
+        for name[n] in ["SYSTEM", "ENERGIE", "ZEIT", "NETZWERK", "PROFIL", "SPEICHER", "VERLAUF", "KI"]: Key {
+            x: 8px; y: 161px + n * 71px; width: 96px; height: 63px; label: name; active: root.page == n;
+            clicked => { root.page = n; }
+        }
+    }
+    Key { x: 8px; y: 750px; width: 96px; height: 38px; label: "AUS"; face: Theme.danger; ink: white; clicked => { root.ask-power = true; } }
 
     for c in [
-        { x: 120px, w: 274px }, { x: 402px, w: 160px }, { x: 570px, w: 120px },
-        { x: 698px, w: 150px }, { x: 856px, w: 110px }, { x: 974px, w: 294px },
+        { x: 120px, w: 404px }, { x: 532px, w: 130px }, { x: 670px, w: 90px },
+        { x: 768px, w: 130px }, { x: 906px, w: 94px }, { x: 1008px, w: 260px },
     ]: Shadow { x: c.x + 1px; y: 11px; width: c.w; height: 64px; }
-    Card { x: 120px; y: 8px; width: 274px; height: 64px; label: "STATUS"; value: root.status; accent: root.status == "Live" ? Theme.ok : Theme.info; }
-    Card { x: 402px; y: 8px; width: 160px; height: 64px; label: "PULS /MIN"; value: root.bpm;
+    Card { x: 120px; y: 8px; width: 404px; height: 64px; label: "STATUS"; value: root.status; accent: root.status == "Live" ? Theme.ok : Theme.info;
+        Text { x: parent.width - self.width - 14px; y: 7px; text: root.date; color: Theme.muted; font-size: 11px; }
+        Text { x: parent.width - self.width - 14px; y: 27px; text: root.time; color: Theme.text; font-family: "Orbitron"; font-size: 22px; font-weight: 700; }
+    }
+    Card { x: 532px; y: 8px; width: 130px; height: 64px; label: "PULS /MIN"; value: root.bpm;
         Text {
-            x: parent.width - 56px; y: 4px; width: 48px; height: 56px;
+            x: parent.width - 48px; y: 4px; width: 46px; height: 56px;
             horizontal-alignment: center; vertical-alignment: center;
             text: "♥"; color: root.beat ? #ff4d5e : Theme.muted;
             // Herzschlag: kurz größer werden
-            font-size: root.beat ? 46px : 34px;
+            font-size: root.beat ? 42px : 30px;
             animate font-size { duration: 90ms; easing: ease-out; }
         }
     }
-    Card { x: 570px; y: 8px; width: 120px; height: 64px; label: "RMSSD MS"; value: root.rmssd; }
-    Card { x: 698px; y: 8px; width: 150px; height: 64px; label: "SIGNAL"; value: root.signal; }
-    Card { x: 856px; y: 8px; width: 110px; height: 64px; label: "AKKU"; value: root.battery; }
-    Card { x: 974px; y: 8px; width: 294px; height: 64px; label: "PULSVERLAUF, 2 MIN";
-        Image { x: 27px; y: 27px; width: 240px; height: 32px; source: root.trend; }
+    Card { x: 670px; y: 8px; width: 90px; height: 64px; label: "RMSSD MS"; value: root.rmssd; }
+    Card { x: 768px; y: 8px; width: 130px; height: 64px; label: "SIGNAL"; value: root.signal; }
+    Card { x: 906px; y: 8px; width: 94px; height: 64px; label: "AKKU"; value: root.battery; }
+    Card { x: 1008px; y: 8px; width: 260px; height: 64px; label: "PULSVERLAUF, 2 MIN";
+        Image { x: 10px; y: 27px; width: 240px; height: 32px; source: root.trend; }
     }
 
     // Kurven: je Ableitung 19 Kacheln zu 60 px
     for lead[l] in root.leads: Rectangle {
+        visible: !root.setup;
         x: 126px; y: 80px + l * (root.lane-height + root.lane-gap); width: 1140px; height: root.lane-height;
         for tile[t] in root.lanes[l]: Image { x: t * 60px; y: 0px; width: 60px; height: parent.height; source: tile; }
         Rectangle { x: 6px; y: 6px; width: 74px; height: 26px; border-radius: 6px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
@@ -90,9 +134,42 @@ export component Main inherits Window {
             background: Theme.ok.with-alpha(0.25);
             Rectangle { x: 4px; y: 4px; width: 6px; height: 6px; border-radius: 3px; background: Theme.ok; }
         }
-        TouchArea { clicked => { root.tap-lane(l); } }
+        TouchArea { clicked => { Activity.touched(); root.tap-lane(l); } }
     }
     Text { x: 126px; y: 780px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · " + root.speed + " · " + (root.smooth ? "geglättet, nur zur Ansicht" : "0,5-40 Hz"); color: Theme.muted; font-size: 12px; }
+
+    if root.setup: SetupPage {
+        x: 120px; y: 80px; width: 1148px; height: 694px;
+        page: root.page; network: root.network; hardware: root.hardware; software: root.software;
+        zones: root.zones; zone: root.zone; synced: root.synced;
+        display-off: root.display-off; standby: root.standby; auto-off: root.auto-off;
+        select-zone(n) => { root.select-zone(n); }
+        next-display-off => { root.next-display-off(); }
+        next-standby => { root.next-standby(); }
+        next-auto-off => { root.next-auto-off(); }
+    }
+
+    if root.ask-duration: Rectangle {
+        background: #000a;
+        TouchArea { clicked => { root.ask-duration = false; } }
+        Rectangle {
+            width: 640px; height: 420px; border-radius: 12px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+            TouchArea { }
+            Text { x: 32px; y: 24px; text: "Dauer"; font-size: 28px; font-weight: 700; color: Theme.text; }
+            for item[n] in [
+                { s: 0, name: "Live" }, { s: 15, name: "15 s" }, { s: 30, name: "30 s" },
+                { s: 60, name: "1 min" }, { s: 90, name: "1:30 min" }, { s: 120, name: "2 min" },
+                { s: 180, name: "3 min" }, { s: 300, name: "5 min" }, { s: 600, name: "10 min" },
+            ]: Key {
+                x: 32px + mod(n, 3) * 196px; y: 76px + floor(n / 3) * 76px; width: 184px; height: 62px;
+                label: item.name; active: item.s == root.duration;
+                clicked => { root.set-duration(item.s); root.ask-duration = false; }
+            }
+            Text { x: 32px; y: 318px; width: parent.width - 64px; wrap: word-wrap; font-size: 15px; color: Theme.muted;
+                text: "Die Auswahl wird gespeichert. Aufnehmen und als PDF speichern folgt im nächsten Schritt."; }
+            Key { x: parent.width - 212px; y: parent.height - 70px; width: 180px; height: 48px; label: "SCHLIESSEN"; clicked => { root.ask-duration = false; } }
+        }
+    }
 
     // Einmalige Meldung nach Signalverlust
     if root.show-hint: Rectangle {
@@ -123,5 +200,10 @@ export component Main inherits Window {
             Key { x: 32px; y: parent.height - 76px; width: 200px; height: 54px; label: "ABBRECHEN"; clicked => { root.ask-power = false; } }
             Key { x: parent.width - 232px; y: parent.height - 76px; width: 200px; height: 54px; label: "AUSSCHALTEN"; face: Theme.danger; ink: white; clicked => { root.ask-power = false; root.power-off(); } }
         }
+    }
+
+    if root.asleep: Rectangle {
+        background: black;
+        TouchArea { clicked => { Activity.touched(); } }
     }
 }

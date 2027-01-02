@@ -19,6 +19,11 @@ export global Theme {
 
 // Taste wie auf colorpalette.pro: gedrückt/eingerastet = 10 % dunkler, tiefer,
 // Schatten nach innen und heller Rand unter der Fassung.
+/// Jede Bedienung meldet sich hier (für die Energiesparzeiten).
+export global Activity {
+    callback touched();
+}
+
 export component Key inherits Rectangle {
     in property <string> label;
     in property <string> value;
@@ -26,9 +31,10 @@ export component Key inherits Rectangle {
     in property <bool> active;
     in property <brush> face: Theme.key;
     in property <color> ink: Theme.text;
-    /// kleine Statuslampe rechts oben
-    in property <color> lamp: transparent;
-    in property <length> lamp-size: 8px;
+    /// kleiner Punkt direkt hinter der Beschriftung
+    in property <bool> has-lamp;
+    in property <color> lamp;
+    in property <length> lamp-size: 5px;
     callback clicked;
     property <bool> down: touch.pressed || root.active;
 
@@ -54,12 +60,18 @@ export component Key inherits Rectangle {
         Rectangle { border-width: 1px; border-color: #000000a0; border-radius: 6px; opacity: root.down ? 1 : 0; }
         VerticalLayout {
             alignment: center; spacing: 3px;
-            if root.label != "": Text { horizontal-alignment: center; text: root.label; font-family: "Arimo"; font-size: 14px; font-weight: 700; color: root.ink; }
+            if root.label != "": HorizontalLayout {
+                alignment: center; spacing: 5px;
+                Text { text: root.label; font-family: "Arimo"; font-size: 14px; font-weight: 700; color: root.ink; }
+                if root.has-lamp: VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: root.lamp-size; height: root.lamp-size; border-radius: self.width / 2; background: root.lamp; }
+                }
+            }
             if root.value != "": Text { horizontal-alignment: center; text: root.value; font-family: "Arimo"; font-size: 11px; color: root.ink; opacity: 0.75; }
         }
     }
-    Rectangle { x: parent.width - 11px - self.width / 2; y: 12px - self.height / 2; width: root.lamp-size; height: self.width; border-radius: self.width / 2; background: root.lamp; }
-    touch := TouchArea { clicked => { root.clicked(); } }
+    touch := TouchArea { clicked => { Activity.touched(); root.clicked(); } }
 }
 
 export component Shadow inherits Rectangle {

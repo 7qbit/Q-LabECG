@@ -1,0 +1,93 @@
+import { Theme, Key, Card } from "theme.slint";
+
+export struct Row { label: string, value: string }
+
+component Rows inherits Rectangle {
+    in property <[Row]> rows;
+    for row[n] in root.rows: Rectangle {
+        y: n * 46px; height: 46px;
+        Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: Theme.edge; }
+        Text { x: 0px; width: 170px; height: parent.height; vertical-alignment: center; text: row.label; color: Theme.muted; font-size: 15px; }
+        Text { x: 178px; width: parent.width - 178px; height: parent.height; vertical-alignment: center; overflow: elide; text: row.value; color: Theme.text; font-size: 16px; }
+    }
+}
+
+component Title inherits Text {
+    x: 32px; y: 24px; color: Theme.text; font-family: "Orbitron"; font-size: 22px; font-weight: 700;
+}
+
+component Note inherits Text {
+    x: 32px; width: 1084px; wrap: word-wrap; color: Theme.muted; font-size: 15px;
+}
+
+/// Seiten: 0 System, 1 Energie, 2 Zeit, 3 Netzwerk, 4 Profil, 5 Speicher, 6 Verlauf, 7 KI
+export component SetupPage inherits Rectangle {
+    in property <int> page;
+    in property <[Row]> network;
+    in property <[Row]> hardware;
+    in property <[Row]> software;
+    in property <[string]> zones;
+    in property <int> zone;
+    in property <string> display-off;
+    in property <string> standby;
+    in property <string> auto-off;
+    in property <bool> synced;
+    callback select-zone(int);
+    callback next-display-off;
+    callback next-standby;
+    callback next-auto-off;
+
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.edge;
+    border-radius: 12px;
+
+    if root.page == 0: Rectangle {
+        Title { text: "System"; }
+        Text { x: 32px; y: 72px; text: "Hardware"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Rows { x: 32px; y: 104px; width: 520px; height: 300px; rows: root.hardware; }
+        Text { x: 596px; y: 72px; text: "Software"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Rows { x: 596px; y: 104px; width: 520px; height: 300px; rows: root.software; }
+        Note { y: parent.height - 70px; text: "Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment."; }
+    }
+    if root.page == 1: Rectangle {
+        Title { text: "Energie"; }
+        Note { y: 72px; text: "Gilt, solange niemand tippt und nicht gemessen wird. Antippen zum Ändern."; }
+        Key { x: 32px; y: 124px; width: 300px; height: 88px; label: "DISPLAY AUS"; value: root.display-off; clicked => { root.next-display-off(); } }
+        Key { x: 352px; y: 124px; width: 300px; height: 88px; label: "STANDBY"; value: root.standby; clicked => { root.next-standby(); } }
+        Key { x: 672px; y: 124px; width: 300px; height: 88px; label: "AUTOMATISCH AUSSCHALTEN"; value: root.auto-off; clicked => { root.next-auto-off(); } }
+        Note { y: 248px; text: "Display aus: Der Bildschirm wird dunkel. Berühren oder eine sendende Kardia weckt ihn."; }
+        Note { y: 284px; text: "Standby: Zusätzlich wird nicht mehr nach der Kardia gesucht. Nur Berühren weckt."; }
+        Note { y: 320px; text: "Ausschalten: Das Gerät fährt herunter. Zum Einschalten muss der Strom kurz getrennt werden."; }
+    }
+    if root.page == 2: Rectangle {
+        Title { text: "Zeit"; }
+        Note { y: 72px; text: root.synced ? "Die Uhr ist mit dem Netz abgeglichen." : "Die Uhr ist noch nicht mit dem Netz abgeglichen und kann falsch gehen."; }
+        for name[n] in root.zones: Key {
+            x: 32px + mod(n, 4) * 274px; y: 116px + floor(n / 4) * 74px; width: 254px; height: 60px;
+            label: name; active: n == root.zone;
+            clicked => { root.select-zone(n); }
+        }
+    }
+    if root.page == 3: Rectangle {
+        Title { text: "Netzwerk und Web"; }
+        Rows { x: 32px; y: 80px; width: 700px; height: 200px; rows: root.network; }
+        Note { y: 300px; text: "Die Web-Verwaltung mit Anmeldung kommt in Etappe 2. Im Web gibt es keine Live-Anzeige."; }
+    }
+    if root.page == 4: Rectangle {
+        Title { text: "Profil"; }
+        Note { y: 80px; text: "Folgt mit dem PDF: ein Profil (Name, Geburtsdatum), Eingabe über die Bildschirmtastatur, auf Wunsch durch eine PIN geschützt."; }
+    }
+    if root.page == 5: Rectangle {
+        Title { text: "Speicher"; }
+        Note { y: 80px; text: "Folgt mit der Aufnahme: Aufnahmen bleiben auf dem Gerät, mit einstellbarer Höchstzahl."; }
+    }
+    if root.page == 6: Rectangle {
+        Title { text: "Verlauf"; }
+        Note { y: 80px; text: "Folgt mit der Aufnahme: gespeicherte Aufnahmen seitenweise blättern, auf Wunsch durch eine PIN geschützt."; }
+    }
+    if root.page == 7: Rectangle {
+        Title { text: "KI-Bewertung"; }
+        Note { y: 80px; text: "Wird in der Web-Verwaltung eingerichtet (Etappe 3). Auf dem Gerät und im PDF gibt es bis dahin keine Bewertung."; }
+    }
+}

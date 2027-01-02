@@ -1,8 +1,12 @@
 //! Live-Anzeige auf dem Gerät. Technisches Experiment, kein Medizinprodukt.
+mod clock;
 mod gain;
 mod playout;
+mod power;
+mod screen;
 mod settings;
 mod sound;
+mod sysinfo;
 mod sweep;
 mod traces;
 
@@ -26,7 +30,8 @@ use ecg_core::{
 use slint::{Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use playout::Playout;
 use sound::Sound;
-use settings::{Settings, GAINS, SPEEDS};
+use settings::{Settings, DISPLAY_OFF, GAINS, POWER_OFF, SPEEDS, STANDBY, ZONES};
+use power::Stage;
 use sweep::{Palette, DARK, LIGHT};
 use traces::{lane_height, Traces, LANE_GAP};
 
@@ -62,6 +67,12 @@ struct State {
     live: bool,
     last_data: Instant,
     beat_until: Option<Instant>,
+    /// Letzte Berührung oder Messung.
+    active_at: Instant,
+    stage: Stage,
+    /// Standby hat die Suche angehalten und setzt sie beim Wecken fort.
+    resume: bool,
+    info_at: Option<(i32, Instant)>,
 }
 
 impl State {
@@ -94,6 +105,12 @@ impl State {
         ui.set_smooth(s.smooth);
         ui.set_gain(format!("{} mm/mV", s.gain).into());
         ui.set_speed(format!("{} mm/s", s.speed).into());
+        ui.set_duration(s.duration as i32);
+        ui.set_duration_text(duration_text(s.duration).into());
+        ui.set_zone(ZONES.iter().position(|&z| z == s.zone).unwrap_or(0) as i32);
+        ui.set_display_off(minutes_text(s.display_off).into());
+        ui.set_standby(minutes_text(s.standby).into());
+        ui.set_auto_off(minutes_text(s.power_off).into());
         if save {
             if let Err(error) = s.save() {
                 eprintln!("Einstellungen: {error}");
@@ -108,6 +125,62 @@ impl State {
         if std::mem::take(&mut self.live) {
             self.traces.blank();
         }
+    }
+
+    fn update_clock(&self, ui: &Main) {
+        let (date, time) = clock::format(jiff::Timestamp::now(), self.settings.zone);
+        if ui.get_time() != time.as_str() {
+            ui.set_time(time.into());
+            ui.set_date(date.into());
+            ui.set_synced(clock::synchronised());
+        }
+    }
+
+    /// Systemangaben nur lesen, während die Seite offen ist.
+    fn update_info(&mut self, ui: &Main) {
+        let page = ui.get_page();
+        if !ui.get_setup() || self.info_at.is_some_and(|(p, at)| p == page && at.elapsed() < Duration::from_secs(5)) {
+            return;
+        }
+        match page {
+            0 => {
+                ui.set_hardware(rows(sysinfo::hardware()));
+                ui.set_software(rows(sysinfo::software()));
+            }
+            3 => ui.set_network(rows(sysinfo::network())),
+            _ => {}
+        }
+        self.info_at = Some((page, Instant::now()));
+    }
+
+    /// Bildschirm wecken und eine angehaltene Suche fortsetzen.
+    fn touch(&mut self, ui: &Main, daemon: &Daemon) {
+        self.active_at = Instant::now();
+        self.rest(ui, daemon, Stage::Active);
+    }
+
+    fn rest(&mut self, ui: &Main, daemon: &Daemon, stage: Stage) {
+        if stage == self.stage {
+            return;
+        }
+        let dark = stage != Stage::Active;
+        if dark != (self.stage != Stage::Active) {
+            ui.set_asleep(dark);
+            if let Err(error) = screen::set(!dark) {
+                eprintln!("Bildschirm: {error}");
+            }
+        }
+        if stage >= Stage::Standby && self.stage < Stage::Standby && ui.get_running() {
+            self.resume = true;
+            daemon.send(Command::Stop);
+        }
+        if stage == Stage::Active && std::mem::take(&mut self.resume) {
+            daemon.send(Command::Start);
+        }
+        if stage == Stage::PowerOff {
+            daemon.send(Command::PowerOff);
+        }
+        self.stage = stage;
     }
 
     fn clear_values(ui: &Main) {
@@ -211,6 +284,27 @@ impl State {
     }
 }
 
+fn rows(values: Vec<(&str, String)>) -> ModelRc<Row> {
+    let rows: Vec<Row> = values.into_iter().map(|(label, value)| Row { label: label.into(), value: value.into() }).collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+fn duration_text(seconds: u32) -> String {
+    match seconds {
+        0 => "aus (Live)".into(),
+        s if s < 60 => format!("{s} s"),
+        s if s % 60 == 0 => format!("{} min", s / 60),
+        s => format!("{}:{:02} min", s / 60, s % 60),
+    }
+}
+
+fn minutes_text(minutes: u32) -> String {
+    match minutes {
+        0 => "nie".into(),
+        m => format!("nach {m} min"),
+    }
+}
+
 /// Verbindung zum Dienst: eigener Lese-Thread, Befehle über denselben Socket.
 #[derive(Clone, Default)]
 struct Daemon {
@@ -298,7 +392,16 @@ fn main() -> Result<(), slint::PlatformError> {
         live: false,
         last_data: Instant::now(),
         beat_until: None,
+        active_at: Instant::now(),
+        stage: Stage::Active,
+        resume: false,
+        info_at: None,
     }));
+    // falls der letzte Lauf bei dunklem Bildschirm endete
+    if let Err(error) = screen::set(true) {
+        eprintln!("Bildschirm: {error}");
+    }
+    ui.set_zones(ModelRc::new(VecModel::from(ZONES.iter().map(|&z| SharedString::from(z)).collect::<Vec<_>>())));
     state.borrow_mut().apply(&ui, false);
     state.borrow_mut().show(&ui, if settings.single_lead { View::Single } else { View::Six });
     let daemon = Daemon::default();
@@ -368,7 +471,43 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    let link = daemon.clone();
+    let (weak, shared) = (ui.as_weak(), state.clone());
+    ui.global::<Activity>().on_touched(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        // Rückrufe, die selbst schon den Zustand halten, gibt es hier nicht
+        shared.borrow_mut().touch(&ui, &link);
+    });
+    let (weak, shared) = (ui.as_weak(), state.clone());
+    ui.on_set_duration(move |seconds| {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut state = shared.borrow_mut();
+        state.settings.duration = seconds.max(0) as u32;
+        state.apply(&ui, true);
+    });
+    let (weak, shared) = (ui.as_weak(), state.clone());
+    ui.on_select_zone(move |index| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(&zone) = ZONES.get(index as usize) else { return };
+        let mut state = shared.borrow_mut();
+        state.settings.zone = zone;
+        state.apply(&ui, true);
+    });
+    ui.on_next_display_off(action(&ui, &state, |ui, state| {
+        state.settings.display_off = settings::next(&DISPLAY_OFF, state.settings.display_off);
+        state.apply(ui, true);
+    }));
+    ui.on_next_standby(action(&ui, &state, |ui, state| {
+        state.settings.standby = settings::next(&STANDBY, state.settings.standby);
+        state.apply(ui, true);
+    }));
+    ui.on_next_auto_off(action(&ui, &state, |ui, state| {
+        state.settings.power_off = settings::next(&POWER_OFF, state.settings.power_off);
+        state.apply(ui, true);
+    }));
+
     let inbox = daemon.receive();
+    let link = daemon.clone();
     let weak = ui.as_weak();
     let mut last = Instant::now();
     let timer = Timer::default();
@@ -376,11 +515,24 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(ui) = weak.upgrade() else { return };
         let mut state = state.borrow_mut();
         for message in inbox.try_iter() {
+            // eine sendende Kardia weckt die Anzeige
+            if matches!(message, Message::Connected { .. }) {
+                state.touch(&ui, &link);
+            }
             state.handle(&ui, message);
         }
+        if state.live {
+            state.active_at = Instant::now();
+        }
+        let stage = power::stage(state.active_at.elapsed(), &state.settings);
+        state.rest(&ui, &link, stage);
+        state.update_clock(&ui);
+        state.update_info(&ui);
         let elapsed = last.elapsed().as_secs_f32().min(0.2);
         last = Instant::now();
-        state.tick(&ui, elapsed, &sound);
+        if state.stage == Stage::Active {
+            state.tick(&ui, elapsed, &sound);
+        }
     });
     ui.run()
 }

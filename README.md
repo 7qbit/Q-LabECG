@@ -71,6 +71,10 @@ Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
 |---|---|
 | ![1 Kanal](docs/screenshots/live-1kanal.png) | ![Signal verloren](docs/screenshots/signal-verloren.png) |
 
+| Dauer wählen | Setup: Energie | Setup: Zeit |
+|---|---|---|
+| ![Dauer](docs/screenshots/dauer.png) | ![Energie](docs/screenshots/setup-energie.png) | ![Zeit](docs/screenshots/setup-zeit.png) |
+
 ## Releases
 
 Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an.

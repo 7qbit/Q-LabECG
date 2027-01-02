@@ -40,6 +40,8 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - "Glätten" (`enhance.rs`): Median-Grundlinie und steigungsabhängige Glättung, 0,56 s Verzögerung, nur Anzeige.
 - Mitschnitte zum Abstimmen: `btmon -w` auf dem Pi, mit `cargo run -p ecg-core --example replay` abspielen. Nie ins Repo.
 - Skala bis 30 mm/mV: Passt eine Ableitung nicht in ihre Spur, wird nur sie kleiner gezeichnet und angeschrieben (`gain.rs`).
+- Setup-Gerüst (`ui/setup.slint`): System, Energie, Zeit, Netzwerk fertig; Profil, Speicher, Verlauf, KI sind Platzhalter. Energie: Display aus (`FBIOBLANK`), Standby (Suche aus), Ausschalten; noch nicht per Finger geprüft.
+- Als Nächstes: (2) Aufnahme in `ecgd` mit SQLite und Verlauf mit Blättern. Zeit läuft bei Störung weiter, Lücke markieren, nach 10 s ohne Signal abbrechen (Teil behalten möglich). (3) Profil, Bildschirmtastatur, PDF im Stil der Kardia-PDF ohne Bewertung, optionale PIN für Verlauf und Profil.
 - Ton standardmäßig aus; Anzeige braucht mit Testsignal ~44 % eines Kerns.
 - Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 

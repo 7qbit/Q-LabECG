@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 ecg-core = { path = "../ecg-core" }
 alsa = "0.9"
+jiff = "1"
+libc = "0.2"
 slint = { version = "1.19", default-features = false, features = [
     "std", "compat-1-2", "backend-linuxkms-noseat", "renderer-software",
 ] }
