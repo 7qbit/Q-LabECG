@@ -1,8 +1,8 @@
 # Q-LabECG
 
-> ** ⚠️ Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.**
->
-> ** ❗ Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.**
+⚠️ Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.
+
+❗ Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.
 
 🏁 Ziel: Verbindung, Datenrate, Paketverluste, Polarität und Skala klären.
 
