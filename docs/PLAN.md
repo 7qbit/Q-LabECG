@@ -79,6 +79,8 @@ Beobachtet: zweimal SEGV beim Start im Thread `slint-font-coll`, in 15 weiteren 
 
 Build: `docker build -t qlabecg-build -f spikes/display/Containerfile spikes/display`, dann `cargo build --release` im Container.
 
-## Offen: Kanalzuordnung und Skala
-Die Amplituden in den Ableitungen I und III passten bei der ersten Aufnahme nicht zu Referenz-PDFs der Kardia-App, und zwar nicht nur um einen gemeinsamen Faktor. Messwerte bleiben lokal (öffentliches Repo).
-Test: ruhig sitzend je eine Aufnahme mit Kardia-App und direkt danach mit Q-LabECG, gleiche Finger, gleiche Stelle am Bein.
+## Kanalzuordnung (geklärt) und Skala (offen)
+- Vergleich mit einem direkt davor erstellten Kardia-PDF: Form und Polarität passen in allen sechs Ableitungen. Kanal 0 = I, Kanal 1 = II.
+- Die Skala mit 6553,6 Counts/mV ergibt zu kleine Werte (grob Faktor 1,4 bis 1,9). Der wahre Wert ist offen.
+- Die allererste Aufnahme passt nicht ins Bild, vermutlich Haltung oder Kontakt; nicht geklärt.
+- Vor einer Änderung der Konstante: weitere Wiederholungen, idealerweise mit 1-mV-Simulator. Bis dahin "unkalibriert" anzeigen und keine mV-Schwellen in Bewertungen verwenden.

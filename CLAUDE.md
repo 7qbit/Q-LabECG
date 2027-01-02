@@ -28,7 +28,7 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - Pi eingerichtet (OS Lite 64-bit trixie, Pakete per apt, Repo unter `/home/pi/Q-LabECG`). Bluetooth war per rfkill gesperrt.
 - Bonden braucht einen registrierten Agent (`agent NoInputNoOutput`, `default-agent`) in derselben `bluetoothctl`-Sitzung wie `pair`.
 - Erste Aufnahme an echter Hardware (60 s): ~299 Hz, max. Lücke ~90 ms, 0 ungültige Pakete. Paketgrößen meist 36 und 72 Bytes, vereinzelt 40/52/68.
-- Polarität in II plausibel. **Kanalzuordnung/Skala offen:** Amplituden in I/III passen nicht zu Kardia-PDFs, siehe `docs/PLAN.md`.
+- Polarität in II plausibel. Kanalzuordnung bestätigt (0 = I, 1 = II). **Skala offen**, siehe `docs/PLAN.md`.
 
 ## Nächste Schritte
 1. Aufnahme unter WLAN-Last wiederholen.
