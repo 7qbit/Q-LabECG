@@ -8,7 +8,7 @@ After=getty@tty1.service
 [Service]
 ExecStart=/usr/local/bin/ecg-display
 User=pi
-SupplementaryGroups=video input render
+SupplementaryGroups=video input render audio
 Environment=SLINT_BACKEND=linuxkms-software SLINT_DRM_MODE=9
 Restart=always
 RestartSec=3

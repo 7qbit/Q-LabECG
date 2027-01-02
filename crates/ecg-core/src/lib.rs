@@ -2,4 +2,5 @@
 pub mod filter;
 pub mod live;
 pub mod protocol;
+pub mod quality;
 pub mod rate;

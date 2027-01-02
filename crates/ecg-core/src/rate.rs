@@ -26,8 +26,8 @@ impl RateDetector {
         Self { fs, previous: 0.0, window: VecDeque::new(), sum: 0.0, peak: 0.0, n: 0, last_beat: None, rr: VecDeque::new() }
     }
 
-    /// Erwartet ein gefiltertes Signal.
-    pub fn step(&mut self, x: f32) {
+    /// Erwartet ein gefiltertes Signal. `true` bei einem erkannten Schlag.
+    pub fn step(&mut self, x: f32) -> bool {
         self.n += 1;
         let slope = (x - self.previous).powi(2);
         self.previous = x;
@@ -41,7 +41,7 @@ impl RateDetector {
         let since = self.last_beat.map(|b| (self.n - b) as f32 / self.fs);
         // erste Sekunde: Filter schwingt ein
         if self.n < self.fs as u64 || self.sum <= 0.4 * self.peak || since.is_some_and(|s| s < 0.3) {
-            return;
+            return false;
         }
         match since {
             Some(s) if s <= 2.0 => {
@@ -54,6 +54,7 @@ impl RateDetector {
             None => {}
         }
         self.last_beat = Some(self.n);
+        true
     }
 
     /// `None`, solange zu wenige Schläge vorliegen oder seit 3 s keiner kam.
@@ -100,7 +101,7 @@ mod tests {
     #[test]
     fn silence_has_no_rate() {
         let mut detector = RateDetector::new(300.0);
-        (0..3000).for_each(|_| detector.step(0.0));
+        assert!((0..3000).all(|_| !detector.step(0.0)));
         assert_eq!(detector.rhythm(), None);
     }
 }

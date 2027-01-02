@@ -30,6 +30,7 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - Erste Aufnahme an echter Hardware (60 s): ~299 Hz, max. Lücke ~90 ms, 0 ungültige Pakete. Paketgrößen meist 36 und 72 Bytes, vereinzelt 40/52/68.
 - Polarität in II plausibel. Kanalzuordnung bestätigt (0 = I, 1 = II). **Skala offen**, siehe `docs/PLAN.md`.
 - Rust-Live-Version läuft (`crates/`, `deploy/`, Autostart): Sweep mit Software-Renderer ~32-42 % eines Kerns, `ecgd` unter 2 %. Tests: `cargo test` im Container.
+- Anzeige: Seitenleiste, 6 Kanal / Fokus (Antippen) / 1 Kanal (I), mm-Raster, Ton, Blinken; Trennung nach 3 s schlechtem Signal (`quality.rs`, 6 s Schonfrist), Neustart per "Live". Schwellen an echter Hardware prüfen.
 - Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 
 ## Nächste Schritte

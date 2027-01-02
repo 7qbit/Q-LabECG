@@ -1,49 +1,137 @@
 //! Liest die Kardia 6L und verteilt Live-Daten an lokale Clients.
 //! Technisches Experiment, kein Medizinprodukt.
-use std::{os::unix::fs::PermissionsExt, time::Duration};
+use std::{
+    os::unix::fs::PermissionsExt,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use anyhow::{bail, Context, Result};
 use bluer::{gatt::remote::Characteristic, Adapter, AdapterEvent, Device, Uuid};
-use ecg_core::{filter::Monitor, live::Message, protocol, rate::RateDetector};
+use ecg_core::{
+    filter::Monitor,
+    live::{Command, Message},
+    protocol,
+    quality::ContactMonitor,
+    rate::RateDetector,
+};
 use futures::{pin_mut, StreamExt};
-use tokio::{io::AsyncWriteExt, net::UnixListener, sync::broadcast, time::timeout};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::UnixListener,
+    sync::{broadcast, watch},
+    time::timeout,
+};
 
 const SILENCE: Duration = Duration::from_secs(3);
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<()> {
-    let (tx, _) = broadcast::channel::<Message>(256);
-    serve(tx.clone()).await?;
-    let adapter = bluer::Session::new().await?.default_adapter().await?;
-    adapter.set_powered(true).await?;
-    loop {
-        let _ = tx.send(Message::Searching);
-        if let Err(error) = session(&adapter, &tx).await {
-            eprintln!("Verbindung: {error:#}");
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
+/// Wunsch der Anzeige.
+#[derive(Clone, Copy, PartialEq)]
+struct Control {
+    run: bool,
+    single_lead: bool,
+}
+
+/// Ausgang zu allen Clients; der letzte Status wird neuen Clients nachgereicht.
+#[derive(Clone)]
+struct Hub {
+    events: broadcast::Sender<Message>,
+    status: Arc<Mutex<Message>>,
+    control: watch::Sender<Control>,
+}
+
+impl Hub {
+    fn send(&self, message: Message) {
+        let _ = self.events.send(message);
+    }
+
+    fn set_status(&self, message: Message) {
+        *self.status.lock().expect("Status") = message.clone();
+        self.send(message);
+    }
+
+    fn apply(&self, command: Command) {
+        self.control.send_if_modified(|c| {
+            let before = *c;
+            match command {
+                Command::Start => c.run = true,
+                Command::Stop => c.run = false,
+                Command::SingleLead(single) => c.single_lead = single,
+            }
+            *c != before
+        });
     }
 }
 
-async fn serve(tx: broadcast::Sender<Message>) -> Result<()> {
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<()> {
+    let hub = Hub {
+        events: broadcast::channel(256).0,
+        status: Arc::new(Mutex::new(Message::Searching)),
+        control: watch::Sender::new(Control { run: true, single_lead: false }),
+    };
+    serve(hub.clone()).await?;
+    let adapter = bluer::Session::new().await?.default_adapter().await?;
+    adapter.set_powered(true).await?;
+    let mut control = hub.control.subscribe();
+    let mut lost = false;
+    loop {
+        if !control.borrow_and_update().run {
+            hub.set_status(Message::Idle { lost });
+            control.wait_for(|c| c.run).await?;
+        }
+        lost = false;
+        hub.set_status(Message::Searching);
+        let stopped = async { control.wait_for(|c| !c.run).await.map(drop) };
+        tokio::select! {
+            result = session(&adapter, &hub) => match result {
+                // Nach bestehender Messung nicht von selbst neu verbinden
+                Ok(()) => {
+                    lost = true;
+                    hub.apply(Command::Stop);
+                }
+                Err(error) => {
+                    eprintln!("Verbindung: {error:#}");
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+            },
+            result = stopped => result?,
+        }
+    }
+}
+
+async fn serve(hub: Hub) -> Result<()> {
     let path = ecg_core::live::SOCKET;
     let _ = tokio::fs::remove_file(path).await;
     let listener = UnixListener::bind(path).with_context(|| format!("Socket {path}"))?;
     // Nur Dienstbenutzer und Gruppe: die Daten sind Gesundheitsdaten
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
     tokio::spawn(async move {
-        while let Ok((mut stream, _)) = listener.accept().await {
-            let mut rx = tx.subscribe();
+        while let Ok((stream, _)) = listener.accept().await {
+            let (reader, mut writer) = stream.into_split();
+            let mut rx = hub.events.subscribe();
+            let current = hub.status.lock().expect("Status").clone();
             tokio::spawn(async move {
+                let mut message = current;
                 loop {
-                    match rx.recv().await {
-                        Ok(message) => {
-                            if stream.write_all(format!("{message}\n").as_bytes()).await.is_err() {
-                                break;
-                            }
+                    if writer.write_all(format!("{message}\n").as_bytes()).await.is_err() {
+                        break;
+                    }
+                    message = loop {
+                        match rx.recv().await {
+                            Ok(next) => break next,
+                            Err(broadcast::error::RecvError::Lagged(_)) => {}
+                            Err(broadcast::error::RecvError::Closed) => return,
                         }
-                        Err(broadcast::error::RecvError::Lagged(_)) => {}
-                        Err(broadcast::error::RecvError::Closed) => break,
+                    };
+                }
+            });
+            let hub = hub.clone();
+            tokio::spawn(async move {
+                let mut lines = BufReader::new(reader).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if let Some(command) = Command::parse(&line) {
+                        hub.apply(command);
                     }
                 }
             });
@@ -80,17 +168,30 @@ async fn characteristic(device: &Device, uuid: u128) -> Result<Characteristic> {
     bail!("Merkmal {} fehlt", Uuid::from_u128(uuid))
 }
 
-async fn session(adapter: &Adapter, tx: &broadcast::Sender<Message>) -> Result<()> {
+/// `Ok` heißt: Es wurde gemessen und das Signal ging verloren.
+async fn session(adapter: &Adapter, hub: &Hub) -> Result<()> {
     let (device, name) = find(adapter).await?;
     if !device.is_paired().await? {
         bail!("Gerät ist nicht gekoppelt (siehe README)");
     }
-    let result = stream(&device, &name, tx).await;
-    let _ = device.disconnect().await;
-    result
+    // Wird auch beim Abbruch durch "Stop" ausgeführt
+    let _guard = Disconnect(Some(device.clone()));
+    stream(&device, &name, hub).await
 }
 
-async fn stream(device: &Device, name: &str, tx: &broadcast::Sender<Message>) -> Result<()> {
+struct Disconnect(Option<Device>);
+
+impl Drop for Disconnect {
+    fn drop(&mut self) {
+        if let Some(device) = self.0.take() {
+            tokio::spawn(async move {
+                let _ = device.disconnect().await;
+            });
+        }
+    }
+}
+
+async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
     timeout(Duration::from_secs(20), device.connect()).await.context("Zeitüberschreitung")??;
     let battery = match characteristic(device, protocol::BATTERY_UUID).await {
         Ok(c) => c.read().await.ok().and_then(|v| v.first().copied()),
@@ -105,20 +206,39 @@ async fn stream(device: &Device, name: &str, tx: &broadcast::Sender<Message>) ->
     command.write(&protocol::start_command(name)).await?;
     let packets = ecg.notify().await?;
     pin_mut!(packets);
-    let _ = tx.send(Message::Connected { battery });
+    hub.set_status(Message::Connected { battery });
 
-    let fs = protocol::SAMPLE_RATE_HZ as f32;
-    let (mut filter, mut detector, mut since_report) = (Monitor::new(fs), RateDetector::new(fs), 0);
-    while let Some(payload) = timeout(SILENCE, packets.next()).await.context("keine Daten mehr")? {
+    let fs = protocol::SAMPLE_RATE_HZ;
+    let control = hub.control.subscribe();
+    let mut single = control.borrow().single_lead;
+    let fresh = || (Monitor::new(fs as f32), RateDetector::new(fs as f32), ContactMonitor::new(fs));
+    let (mut filter, mut detector, mut contact) = fresh();
+    let mut since_report = 0;
+    while let Ok(Some(payload)) = timeout(SILENCE, packets.next()).await {
         let Some(pairs) = protocol::decode(&payload) else { continue };
-        for &(_, ii) in &pairs {
-            detector.step(filter.step(f32::from(ii)));
+        if control.borrow().single_lead != single {
+            single = !single;
+            (filter, detector, contact) = fresh();
+        }
+        let (mut beat, mut lost) = (false, false);
+        for &(i, ii) in &pairs {
+            let raw = if single { i } else { ii };
+            let filtered = filter.step(f32::from(raw));
+            let detected = detector.step(filtered);
+            beat |= detected;
+            lost |= contact.step(raw, filtered, detected);
         }
         since_report += pairs.len();
-        let _ = tx.send(Message::Samples(pairs));
-        if since_report >= protocol::SAMPLE_RATE_HZ as usize {
+        hub.send(Message::Samples(pairs));
+        if beat {
+            hub.send(Message::Beat);
+        }
+        if since_report >= fs as usize {
             since_report = 0;
-            let _ = tx.send(Message::Rhythm(detector.rhythm()));
+            hub.send(Message::Rhythm(detector.rhythm()));
+        }
+        if lost {
+            break;
         }
     }
     Ok(())
