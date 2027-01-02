@@ -20,7 +20,9 @@
 
 **Am Gerät (Touch)**
 - Live nur auf dem Display: 6 Ableitungen, Kanalwahl, 25/50 mm/s, 5/10/20 mm/mV.
-- Aufnahme: 30 s, 1/5/10 min, dauerhaft (in Blöcken), Intervall (z. B. 30 s alle 15 min; das Gerät muss dabei Kontakt haben).
+- Aufnahmedauer wählbar: 30 s, 1 (Standard), 5, 10, 30 min. Die Kardia-App bietet höchstens 5 min, ein Grund dafür ist nicht dokumentiert. Über 5 min erst nach einem Test am Gerät freischalten (trennt die Kardia selbst?).
+- Dauerüberwachung als eigener Menüpunkt, experimentell: in Blöcken speichern, automatisch neu verbinden, Lücken markieren. Grenzen: Elektrodenkontakt und Knopfzelle (laut Händlerangaben ca. 200 h Betrieb). Speicher ist unkritisch (ca. 4 MB je Stunde).
+- Darstellungsfilter wählbar (roh, Standard, erweitert/geglättet), Netzfilter 50/60 Hz. Gespeichert wird immer roh.
 - Aufnahmen ansehen, Notizen, PDF erzeugen, WLAN-Einstellungen, sauber herunterfahren.
 
 **Web**
