@@ -51,7 +51,7 @@ Auf einem x86-Rechner bei beiden Docker-Befehlen `--platform linux/arm64` ergän
 
 ### 4. Auf den Pi kopieren
 
-    scp target/release/ecgd target/release/ecg-display deploy/*.service deploy/50-qlabecg-poweroff.rules deploy/90-qlabecg-journal.conf pi@qlabecg.local:/tmp/
+    scp target/release/ecgd target/release/ecg-display deploy/*.service deploy/50-qlabecg-poweroff.rules deploy/zz-qlabecg-journal.conf pi@qlabecg.local:/tmp/
 
 Dann auf dem Pi:
 
@@ -59,7 +59,7 @@ Dann auf dem Pi:
     sudo install -m755 ecgd ecg-display /usr/local/bin/
     sudo install -m644 ecgd.service ecg-display.service /etc/systemd/system/
     sudo install -m644 50-qlabecg-poweroff.rules /etc/polkit-1/rules.d/
-    sudo install -D -m644 90-qlabecg-journal.conf /etc/systemd/journald.conf.d/90-qlabecg.conf
+    sudo install -D -m644 zz-qlabecg-journal.conf /etc/systemd/journald.conf.d/zz-qlabecg.conf
     sudo systemctl daemon-reload
     sudo systemctl restart systemd-journald && sudo journalctl --flush
 

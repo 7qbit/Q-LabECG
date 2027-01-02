@@ -48,7 +48,7 @@ Entschieden (2027-01-02): **keine Web-Verwaltung und keine KI-Anbindung.** Wer e
 - Ablage (`upload.rs`): vorgemerkt per `<id>.send`, Wiederholung alle 5 min, Standard Ziel 1.
 - Nach dem Start wartet `ecgd` auf "Live".
 - "Display aus" zeichnet nur schwarz: `FBIOBLANK` steht im Verdacht, den Touch-Controller aufzuhängen (2027-01-02, nur Strom aus half, Ursache nicht belegt). Nicht wieder einbauen ohne Test.
-- Protokoll dauerhaft und begrenzt (`deploy/90-qlabecg-journal.conf`); keine Meldungen in Schleifen.
+- Protokoll dauerhaft und begrenzt (`deploy/zz-qlabecg-journal.conf`); keine Meldungen in Schleifen.
 - Tastatur (`input.rs`), Maus (Slint) und Skalierung (`scale.rs`) nicht mit echten Geräten geprüft.
 - Noch nicht an echter Hardware/Gegenstelle geprüft: Aufnahme mit der Kardia, Bedienung per Finger, echtes NAS/Mac, WebDAV/FTPS.
 - Lizenz AGPL-3.0. Releases: `./tag-release.sh`, dann Tag pushen (Workflow legt das Release an). Codeberg-Spiegel per `.github/workflows/mirror.yml`, nie mit `--force`.

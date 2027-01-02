@@ -78,12 +78,23 @@ async fn main() -> Result<()> {
     };
     serve(hub.clone()).await?;
     let adapter = bluer::Session::new().await?.default_adapter().await?;
-    adapter.set_powered(true).await?;
+    power_on(&adapter).await?;
     let mut terminate = signal(SignalKind::terminate())?;
     tokio::select! {
         result = run(&adapter, &hub) => result,
         _ = terminate.recv() => release(&adapter).await,
     }
+}
+
+/// Direkt nach dem Booten meldet BlueZ den Adapter kurz als belegt.
+async fn power_on(adapter: &Adapter) -> Result<()> {
+    for _ in 0..20 {
+        if adapter.set_powered(true).await.is_ok() {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    adapter.set_powered(true).await.context("Bluetooth einschalten")
 }
 
 /// Trennt eine noch verbundene Kardia. Verbunden sendet sie keine Werbesignale
