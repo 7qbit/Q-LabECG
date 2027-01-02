@@ -6,3 +6,13 @@ __pycache__/
 *.db-shm
 *.pdf
 *.csv
+
+# Lokale OS-Images
+pi_zero_os/
+.DS_Store
+
+# Private SSH-Keys: nie einchecken
+.secrets/
+
+# Persönliche Referenzdaten
+backup/

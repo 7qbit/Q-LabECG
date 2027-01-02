@@ -25,13 +25,15 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 
 ## Stand
 - Vorhanden: `record.py`, `report.py`, `kardia/` (Protokoll, SQLite, Statistik), 5 Tests grün.
-- **Noch nie gegen echte Hardware getestet.** SD-Karte wird gerade vorbereitet.
+- Pi eingerichtet (OS Lite 64-bit trixie, Pakete per apt, Repo unter `/home/pi/Q-LabECG`). Bluetooth war per rfkill gesperrt.
+- Bonden braucht einen registrierten Agent (`agent NoInputNoOutput`, `default-agent`) in derselben `bluetoothctl`-Sitzung wie `pair`.
+- Erste Aufnahme an echter Hardware (60 s): ~299 Hz, max. Lücke ~90 ms, 0 ungültige Pakete. Paketgrößen meist 36 und 72 Bytes, vereinzelt 40/52/68.
+- Polarität in II plausibel. **Kanalzuordnung/Skala offen:** Amplituden in I/III passen nicht zu Kardia-PDFs, siehe `docs/PLAN.md`.
 
 ## Nächste Schritte
-1. Pi einrichten, Kardia bonden (siehe README), Handy-App beenden.
-2. `record.py`, `report.py`: `rate_hz` (~300), `max_luecke_ms`, `paketgroessen` prüfen, auch unter WLAN-Last.
-3. Polarität und Skala mit einer Kardia-PDF vergleichen. 6553,6 Counts/mV ist nur eine Annahme.
-4. Daemon mit Live-Ansicht, dann PDF/Messwerte, dann KI-Anbindung und Caddy.
+1. Aufnahme unter WLAN-Last wiederholen.
+2. Polarität und Skala mit einer Kardia-PDF vergleichen. 6553,6 Counts/mV ist nur eine Annahme.
+3. Daemon mit Live-Ansicht, dann PDF/Messwerte, dann KI-Anbindung und Caddy.
 
 ## Offen
 - ST-Beurteilung braucht einen 0,05-Hz-Pfad (das PDF filtert 0,5-40 Hz).

@@ -1,0 +1,6 @@
+# Gleiches Debian wie Raspberry Pi OS (trixie), nativ aarch64
+FROM rust:1-trixie
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config libudev-dev libinput-dev libxkbcommon-dev libgbm-dev libdrm-dev \
+    libegl-dev libgles-dev libfontconfig-dev
+WORKDIR /src

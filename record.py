@@ -63,10 +63,12 @@ async def run(args) -> int:
             rows = [queue.get_nowait() for _ in range(queue.qsize())]
             store.add_packets(db, rec, rows)
             print(f"\r{seq} Pakete", end="", flush=True)
+        # Vor dem Verlassen merken: das eigene Trennen löst den Callback auch aus
+        dropped = lost.is_set()
 
     store.add_packets(db, rec, [queue.get_nowait() for _ in range(queue.qsize())])
     print(f"\nAufnahme {rec}: {summarize(store.load_packets(db, rec))}")
-    if lost.is_set():
+    if dropped:
         print("Verbindung vorzeitig getrennt", file=sys.stderr)
     return 0 if seq else 2
 

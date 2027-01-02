@@ -1,0 +1,28 @@
+export component Main inherits Window {
+    in property <[image]> traces;
+    in property <string> status;
+    out property <bool> paused;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: @linear-gradient(180deg, #f8f8f8 0%, #e3e0dc 100%);
+    property <[string]> leads: ["I", "II", "III", "aVR", "aVL", "aVF"];
+
+    Rectangle {
+        x: 16px; y: 12px; width: root.width - 32px; height: 56px;
+        border-radius: 12px; background: #23222a;
+        Text { x: 20px; text: "Q-LabECG Vorversuch (Testsignal)  ·  " + root.status; color: white; font-size: 20px; vertical-alignment: center; height: parent.height; }
+        Rectangle {
+            x: parent.width - self.width - 8px; y: 6px; width: 180px; height: 44px; border-radius: 12px;
+            background: touch.pressed ? #555 : #3a3944;
+            Text { text: root.paused ? "Weiter" : "Pause"; color: white; font-size: 20px; }
+            touch := TouchArea { clicked => { root.paused = !root.paused; } }
+        }
+    }
+    for lead[i] in root.leads: Rectangle {
+        x: 16px; y: 80px + i * 116px; width: root.width - 32px; height: 112px;
+        border-radius: 12px; background: #23222a;
+        Image { x: 64px; width: 1170px; height: 112px; source: root.traces[i]; image-rendering: pixelated; }
+        Text { x: 14px; y: 8px; text: lead; color: #cbcbcb; font-size: 18px; }
+    }
+    Text { y: root.height - self.height - 2px; text: "Technisches Experiment, nicht für medizinische Diagnosen."; color: #333; font-size: 14px; }
+}
