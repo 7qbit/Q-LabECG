@@ -1,12 +1,12 @@
 # Q-LabECG
 
-> **Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.**
+> ** ⚠️ Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment.**
 >
-> **Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.**
+> ** ❗ Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.**
 
-Ziel: Verbindung, Datenrate, Paketverluste, Polarität und Skala klären.
+🏁 Ziel: Verbindung, Datenrate, Paketverluste, Polarität und Skala klären.
 
-## Pi Zero 2 W
+## 💻 Pi Zero 2 W
 
 1. Raspberry Pi Imager: **Raspberry Pi OS Lite (64-bit)**, SSH, WLAN und Benutzer vorab setzen.
 2. Pakete (apt statt pip, damit nichts auf dem Zero kompiliert):
