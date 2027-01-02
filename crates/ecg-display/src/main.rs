@@ -1,4 +1,6 @@
 //! Live-Anzeige auf dem Gerät. Technisches Experiment, kein Medizinprodukt.
+mod playout;
+mod settings;
 mod sound;
 mod sweep;
 mod traces;
@@ -21,6 +23,8 @@ use ecg_core::{
     protocol,
 };
 use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use playout::Playout;
+use settings::Settings;
 use sweep::{Palette, DARK, LIGHT};
 use traces::{lane_height, Traces, LANE_GAP};
 
@@ -29,6 +33,8 @@ slint::include_modules!();
 /// mm je mV, wie auf EKG-Papier.
 const GAINS: [f32; 4] = [10.0, 20.0, 40.0, 5.0];
 const TREND_SECONDS: usize = 120;
+const FS: f32 = protocol::SAMPLE_RATE_HZ as f32;
+const FRAME: Duration = Duration::from_millis(33);
 const ALL: [usize; 6] = [0, 1, 2, 3, 4, 5];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -41,10 +47,13 @@ enum View {
 
 struct State {
     view: View,
-    gain: usize,
+    settings: Settings,
+    playout: Playout,
+    /// Schläge, deren Kurve noch im Puffer steckt.
+    beats: VecDeque<Instant>,
     traces: Traces,
     palette: Palette,
-    tiles: Rc<VecModel<Image>>,
+    lanes: Vec<Rc<VecModel<Image>>>,
     trend: VecDeque<Option<f32>>,
     live: bool,
     last_data: Instant,
@@ -60,17 +69,35 @@ impl State {
             View::Single => vec![0],
         };
         let names: Vec<SharedString> = leads.iter().map(|&l| protocol::LEADS[l].into()).collect();
-        self.tiles = Rc::new(VecModel::from(vec![Image::default(); leads.len() * sweep::TILES]));
+        self.lanes = leads.iter().map(|_| Rc::new(VecModel::from(vec![Image::default(); sweep::TILES]))).collect();
+        let lanes: Vec<ModelRc<Image>> = self.lanes.iter().map(|l| ModelRc::from(l.clone())).collect();
         ui.set_lane_height(lane_height(leads.len()) as i32 as f32);
-        ui.set_tiles(ModelRc::from(self.tiles.clone()));
+        ui.set_lanes(ModelRc::new(VecModel::from(lanes)));
         ui.set_leads(ModelRc::new(VecModel::from(names)));
         ui.set_single_mode(view == View::Single);
-        self.traces = Traces::new(leads, self.palette);
-        self.traces.publish(&self.tiles);
+        self.traces = Traces::new(leads, self.palette, self.settings.smooth);
+        self.traces.publish(&self.lanes);
+    }
+
+    /// Einstellungen in die Oberfläche übernehmen und speichern.
+    fn apply(&mut self, ui: &Main, save: bool) {
+        let s = self.settings;
+        ui.set_dark(s.dark);
+        ui.set_sound(s.sound);
+        ui.set_blink(s.blink);
+        ui.set_smooth(s.smooth);
+        ui.set_gain(format!("{} mm/mV", GAINS[s.gain % GAINS.len()]).into());
+        if save {
+            if let Err(error) = s.save() {
+                eprintln!("Einstellungen: {error}");
+            }
+        }
     }
 
     /// Messung zu Ende: nichts Altes stehen lassen.
     fn end_live(&mut self) {
+        self.playout.clear();
+        self.beats.clear();
         if std::mem::take(&mut self.live) {
             self.traces.blank();
         }
@@ -82,7 +109,7 @@ impl State {
         ui.set_signal("--".into());
     }
 
-    fn handle(&mut self, ui: &Main, message: Message, beeper: &mpsc::Sender<()>) {
+    fn handle(&mut self, ui: &Main, message: Message) {
         match message {
             Message::Idle { lost } => {
                 self.end_live();
@@ -112,19 +139,11 @@ impl State {
                 self.last_data = Instant::now();
                 let railed = pairs.iter().any(|&(i, _)| i.unsigned_abs() >= 30_000);
                 ui.set_signal(if railed { "Kontakt?" } else { "ok" }.into());
-                let draw = !ui.get_paused();
-                for pair in pairs {
-                    self.traces.push(pair, GAINS[self.gain], draw);
-                }
+                self.playout.push(pairs);
             }
             Message::Beat => {
-                if ui.get_blink() {
-                    ui.set_beat(true);
-                    self.beat_until = Some(Instant::now() + Duration::from_millis(150));
-                }
-                if ui.get_sound() {
-                    let _ = beeper.send(());
-                }
+                let delay = Duration::from_secs_f32(self.playout.delay(FS));
+                self.beats.push_back(Instant::now() + delay);
             }
             Message::Rhythm(rhythm) => {
                 ui.set_bpm(rhythm.map_or("--".into(), |r| format!("{:.0}", r.bpm).into()));
@@ -138,16 +157,31 @@ impl State {
         }
     }
 
-    fn tick(&mut self, ui: &Main, elapsed: f32) {
+    fn tick(&mut self, ui: &Main, elapsed: f32, beeper: &mpsc::Sender<()>) {
+        let draw = !ui.get_paused();
+        let gain = GAINS[self.settings.gain % GAINS.len()];
+        for pair in self.playout.take(elapsed, FS) {
+            self.traces.push(pair, gain, draw);
+        }
         let silent = !self.live || self.last_data.elapsed() > Duration::from_millis(500);
-        if silent && !ui.get_paused() {
+        if silent && draw && self.playout.delay(FS) == 0.0 {
             self.traces.flat(elapsed);
+        }
+        while self.beats.front().is_some_and(|&t| Instant::now() >= t) {
+            self.beats.pop_front();
+            if self.settings.blink {
+                ui.set_beat(true);
+                self.beat_until = Some(Instant::now() + Duration::from_millis(150));
+            }
+            if self.settings.sound {
+                let _ = beeper.send(());
+            }
         }
         if self.beat_until.is_some_and(|t| Instant::now() >= t) {
             self.beat_until = None;
             ui.set_beat(false);
         }
-        self.traces.publish(&self.tiles);
+        self.traces.publish(&self.lanes);
     }
 }
 
@@ -208,29 +242,87 @@ fn trend_image(values: &VecDeque<Option<f32>>) -> Image {
     Image::from_rgba8_premultiplied(buffer)
 }
 
+/// Rückruf mit Zugriff auf Oberfläche und Zustand.
+fn action(ui: &Main, state: &Rc<RefCell<State>>, f: impl Fn(&Main, &mut State) + 'static) -> impl Fn() + 'static {
+    let (weak, state) = (ui.as_weak(), state.clone());
+    move || {
+        if let Some(ui) = weak.upgrade() {
+            f(&ui, &mut state.borrow_mut());
+        }
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = Main::new()?;
     ui.set_lane_gap(LANE_GAP as f32);
+    let settings = Settings::load();
+    let palette = if settings.dark { DARK } else { LIGHT };
     let state = Rc::new(RefCell::new(State {
         view: View::Six,
-        gain: 0,
-        traces: Traces::new(ALL.to_vec(), DARK),
-        palette: DARK,
-        tiles: Rc::default(),
+        settings,
+        playout: Playout::default(),
+        beats: VecDeque::new(),
+        traces: Traces::new(ALL.to_vec(), palette, settings.smooth),
+        palette,
+        lanes: Vec::new(),
         trend: VecDeque::new(),
         live: false,
         last_data: Instant::now(),
         beat_until: None,
     }));
-    state.borrow_mut().show(&ui, View::Six);
+    state.borrow_mut().apply(&ui, false);
+    state.borrow_mut().show(&ui, if settings.single_lead { View::Single } else { View::Six });
     let daemon = Daemon::default();
+    daemon.single_lead.store(settings.single_lead, Ordering::Relaxed);
 
-    let (weak, link) = (ui.as_weak(), daemon.clone());
-    ui.on_toggle_live(move || {
-        let Some(ui) = weak.upgrade() else { return };
+    let link = daemon.clone();
+    ui.on_toggle_live(action(&ui, &state, move |ui, _| {
         ui.set_show_hint(false);
         link.send(if ui.get_running() { Command::Stop } else { Command::Start });
-    });
+    }));
+    let link = daemon.clone();
+    ui.on_retry(action(&ui, &state, move |ui, _| {
+        ui.set_show_hint(false);
+        link.send(Command::Start);
+    }));
+    let link = daemon.clone();
+    ui.on_toggle_single(action(&ui, &state, move |ui, state| {
+        let single = !state.settings.single_lead;
+        state.settings.single_lead = single;
+        link.send(Command::SingleLead(single));
+        state.show(ui, if single { View::Single } else { View::Six });
+        state.apply(ui, true);
+    }));
+    ui.on_next_gain(action(&ui, &state, |ui, state| {
+        state.settings.gain = (state.settings.gain + 1) % GAINS.len();
+        state.apply(ui, true);
+    }));
+    ui.on_toggle_smooth(action(&ui, &state, |ui, state| {
+        state.settings.smooth = !state.settings.smooth;
+        state.traces.set_smooth(state.settings.smooth);
+        state.apply(ui, true);
+    }));
+    ui.on_toggle_sound(action(&ui, &state, |ui, state| {
+        state.settings.sound = !state.settings.sound;
+        state.apply(ui, true);
+    }));
+    ui.on_toggle_blink(action(&ui, &state, |ui, state| {
+        state.settings.blink = !state.settings.blink;
+        state.apply(ui, true);
+    }));
+    ui.on_toggle_theme(action(&ui, &state, |ui, state| {
+        state.settings.dark = !state.settings.dark;
+        state.palette = if state.settings.dark { DARK } else { LIGHT };
+        let palette = state.palette;
+        state.traces.set_palette(palette);
+        state.apply(ui, true);
+    }));
+    let link = daemon.clone();
+    ui.on_power_off(action(&ui, &state, move |ui, state| {
+        state.apply(ui, true);
+        ui.set_status("Fährt herunter".into());
+        link.send(Command::PowerOff);
+    }));
     let (weak, shared) = (ui.as_weak(), state.clone());
     ui.on_tap_lane(move |lane| {
         let Some(ui) = weak.upgrade() else { return };
@@ -241,45 +333,21 @@ fn main() -> Result<(), slint::PlatformError> {
             View::Single => {}
         }
     });
-    let (weak, shared, link) = (ui.as_weak(), state.clone(), daemon.clone());
-    ui.on_set_single(move |single| {
-        let Some(ui) = weak.upgrade() else { return };
-        link.send(Command::SingleLead(single));
-        shared.borrow_mut().show(&ui, if single { View::Single } else { View::Six });
-    });
-    let (weak, shared) = (ui.as_weak(), state.clone());
-    ui.on_next_gain(move || {
-        let Some(ui) = weak.upgrade() else { return };
-        let mut state = shared.borrow_mut();
-        state.gain = (state.gain + 1) % GAINS.len();
-        ui.set_gain(format!("{} mm/mV", GAINS[state.gain]).into());
-    });
-
-    let (weak, shared) = (ui.as_weak(), state.clone());
-    ui.on_toggle_theme(move || {
-        let Some(ui) = weak.upgrade() else { return };
-        let dark = !ui.get_dark();
-        ui.set_dark(dark);
-        let mut state = shared.borrow_mut();
-        state.palette = if dark { DARK } else { LIGHT };
-        let palette = state.palette;
-        state.traces.set_palette(palette);
-    });
 
     let inbox = daemon.receive();
     let beeper = sound::start();
     let weak = ui.as_weak();
     let mut last = Instant::now();
     let timer = Timer::default();
-    timer.start(TimerMode::Repeated, Duration::from_millis(40), move || {
+    timer.start(TimerMode::Repeated, FRAME, move || {
         let Some(ui) = weak.upgrade() else { return };
         let mut state = state.borrow_mut();
         for message in inbox.try_iter() {
-            state.handle(&ui, message, &beeper);
+            state.handle(&ui, message);
         }
         let elapsed = last.elapsed().as_secs_f32().min(0.2);
         last = Instant::now();
-        state.tick(&ui, elapsed);
+        state.tick(&ui, elapsed, &beeper);
     });
     ui.run()
 }

@@ -7,6 +7,7 @@ pub const WIDTH: usize = TILE_W * TILES;
 /// Pixel je Millimeter "Papier".
 pub const PX_PER_MM: usize = 8;
 const GAP: usize = 24;
+const HALF_WIDTH: f32 = 1.1;
 
 const fn rgb(r: u8, g: u8, b: u8) -> Rgba8Pixel {
     Rgba8Pixel { r, g, b, a: 255 }
@@ -38,6 +39,11 @@ pub const LIGHT: Palette = Palette {
     major: rgb(0xe8, 0xa3, 0xa3),
 };
 
+fn blend(under: Rgba8Pixel, over: Rgba8Pixel, amount: f32) -> Rgba8Pixel {
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * amount) as u8;
+    rgb(mix(under.r, over.r), mix(under.g, over.g), mix(under.b, over.b))
+}
+
 /// Hintergrund: 1-mm-Raster, jede fünfte Linie kräftiger, waagrecht ab der Mittellinie.
 fn paper(x: usize, y: usize, height: usize, palette: &Palette) -> Rgba8Pixel {
     let dy = y.abs_diff(height / 2);
@@ -56,7 +62,7 @@ pub struct Sweep {
     tiles: Vec<SharedPixelBuffer<Rgba8Pixel>>,
     dirty: [bool; TILES],
     x: usize,
-    last_row: Option<usize>,
+    last_y: Option<f32>,
 }
 
 impl Sweep {
@@ -70,29 +76,32 @@ impl Sweep {
                 buffer
             })
             .collect();
-        Self { height, palette, tiles, dirty: [true; TILES], x: 0, last_row: None }
+        Self { height, palette, tiles, dirty: [true; TILES], x: 0, last_y: None }
     }
 
-    /// Nächste Spalte von `low` bis `high` (Pixel über der Mittellinie).
+    /// Nächste Spalte von `low` bis `high` (Pixel über der Mittellinie), kantengeglättet.
     pub fn push(&mut self, low: f32, high: f32, color: Rgba8Pixel) {
         let middle = self.height as f32 / 2.0;
-        let limit = (self.height - 2) as f32;
-        let row = |v: f32| (middle - v).clamp(1.0, limit) as usize;
-        let (mut top, mut bottom) = (row(high), row(low));
+        let limit = self.height as f32 - 1.0;
+        let y = |v: f32| (middle - v).clamp(1.0, limit - 1.0);
+        let (mut top, mut bottom) = (y(high), y(low));
         // an die vorige Spalte anschließen, sonst reißt die Linie an steilen Flanken
-        if let Some(previous) = self.last_row {
+        let centre = (top + bottom) / 2.0;
+        if let Some(previous) = self.last_y {
             top = top.min(previous);
             bottom = bottom.max(previous);
         }
-        self.last_row = Some((row(high) + row(low)) / 2);
+        self.last_y = Some(centre);
+        let (top, bottom) = (top - HALF_WIDTH, bottom + HALF_WIDTH);
         self.restore((self.x + GAP) % WIDTH);
-        let column = self.x % TILE_W;
-        let pixels = self.tiles[self.x / TILE_W].make_mut_slice();
-        for y in top..=bottom + 1 {
-            pixels[y * TILE_W + column] = color;
+        let (x, height, palette) = (self.x, self.height, self.palette);
+        let pixels = self.tiles[x / TILE_W].make_mut_slice();
+        for row in top.max(0.0) as usize..(bottom.ceil() as usize).min(height) {
+            let coverage = (bottom.min(row as f32 + 1.0) - top.max(row as f32)).clamp(0.0, 1.0);
+            pixels[row * TILE_W + x % TILE_W] = blend(paper(x, row, height, &palette), color, coverage);
         }
-        self.dirty[self.x / TILE_W] = true;
-        self.x = (self.x + 1) % WIDTH;
+        self.dirty[x / TILE_W] = true;
+        self.x = (x + 1) % WIDTH;
     }
 
     fn restore(&mut self, x: usize) {

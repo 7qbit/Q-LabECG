@@ -24,13 +24,14 @@ use tokio::{
     time::timeout,
 };
 
-const SILENCE: Duration = Duration::from_secs(3);
+const SILENCE: Duration = Duration::from_secs(5);
 
 /// Wunsch der Anzeige.
 #[derive(Clone, Copy, PartialEq)]
 struct Control {
     run: bool,
     single_lead: bool,
+    power_off: bool,
 }
 
 /// Ausgang zu allen Clients; der letzte Status wird neuen Clients nachgereicht.
@@ -58,6 +59,10 @@ impl Hub {
                 Command::Start => c.run = true,
                 Command::Stop => c.run = false,
                 Command::SingleLead(single) => c.single_lead = single,
+                Command::PowerOff => {
+                    c.run = false;
+                    c.power_off = true;
+                }
             }
             *c != before
         });
@@ -69,7 +74,7 @@ async fn main() -> Result<()> {
     let hub = Hub {
         events: broadcast::channel(256).0,
         status: Arc::new(Mutex::new(Message::Searching)),
-        control: watch::Sender::new(Control { run: true, single_lead: false }),
+        control: watch::Sender::new(Control { run: true, single_lead: false, power_off: false }),
     };
     serve(hub.clone()).await?;
     let adapter = bluer::Session::new().await?.default_adapter().await?;
@@ -100,7 +105,10 @@ async fn run(adapter: &Adapter, hub: &Hub) -> Result<()> {
     loop {
         if !control.borrow_and_update().run {
             hub.set_status(Message::Idle { lost });
-            control.wait_for(|c| c.run).await?;
+            let wish = *control.wait_for(|c| c.run || c.power_off).await?;
+            if wish.power_off {
+                return power_off(adapter).await;
+            }
         }
         lost = false;
         hub.set_status(Message::Searching);
@@ -120,6 +128,16 @@ async fn run(adapter: &Adapter, hub: &Hub) -> Result<()> {
             result = stopped => result?,
         }
     }
+}
+
+/// Erst die Kardia freigeben, dann das System herunterfahren (Rechte: polkit-Regel).
+async fn power_off(adapter: &Adapter) -> Result<()> {
+    release(adapter).await?;
+    let status = tokio::process::Command::new("systemctl").arg("poweroff").status().await?;
+    if !status.success() {
+        bail!("Herunterfahren abgelehnt: {status}");
+    }
+    std::future::pending().await
 }
 
 async fn serve(hub: Hub) -> Result<()> {

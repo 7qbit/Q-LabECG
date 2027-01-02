@@ -1,8 +1,13 @@
 //! Bereitet Samples auf und verteilt sie auf die sichtbaren Ableitungen.
-use ecg_core::{filter::Monitor, protocol};
-use slint::{Model, VecModel, Image};
+use ecg_core::{
+    filter::{Monitor, LOWPASS_HZ, SMOOTH_LOWPASS_HZ},
+    protocol,
+};
+use std::rc::Rc;
 
-use crate::sweep::{Palette, Sweep, PX_PER_MM, TILES, WIDTH};
+use slint::{Image, Model, VecModel};
+
+use crate::sweep::{Palette, Sweep, PX_PER_MM, WIDTH};
 
 const FS: f32 = protocol::SAMPLE_RATE_HZ as f32;
 const MM_PER_SECOND: f32 = 25.0;
@@ -16,8 +21,13 @@ pub fn lane_height(lanes: usize) -> usize {
     (AREA_HEIGHT - (lanes - 1) * LANE_GAP) / lanes
 }
 
+fn filters(lowpass_hz: f32) -> [Monitor; 2] {
+    [(); 2].map(|_| Monitor::with_lowpass(FS, lowpass_hz))
+}
+
 pub struct Traces {
     palette: Palette,
+    lowpass_hz: f32,
     filters: [Monitor; 2],
     /// Indizes der sichtbaren Ableitungen.
     leads: Vec<usize>,
@@ -28,11 +38,13 @@ pub struct Traces {
 }
 
 impl Traces {
-    pub fn new(leads: Vec<usize>, palette: Palette) -> Self {
+    pub fn new(leads: Vec<usize>, palette: Palette, smooth: bool) -> Self {
+        let lowpass_hz = if smooth { SMOOTH_LOWPASS_HZ } else { LOWPASS_HZ };
         let height = lane_height(leads.len());
         Self {
             palette,
-            filters: [Monitor::new(FS), Monitor::new(FS)],
+            lowpass_hz,
+            filters: filters(lowpass_hz),
             sweeps: leads.iter().map(|_| Sweep::new(height, palette)).collect(),
             range: vec![(f32::MAX, f32::MIN); leads.len()],
             leads,
@@ -42,7 +54,12 @@ impl Traces {
     }
 
     pub fn reset_filters(&mut self) {
-        self.filters = [Monitor::new(FS), Monitor::new(FS)];
+        self.filters = filters(self.lowpass_hz);
+    }
+
+    pub fn set_smooth(&mut self, smooth: bool) {
+        self.lowpass_hz = if smooth { SMOOTH_LOWPASS_HZ } else { LOWPASS_HZ };
+        self.reset_filters();
     }
 
     pub fn push(&mut self, (i, ii): (i16, i16), mm_per_mv: f32, draw: bool) {
@@ -91,10 +108,10 @@ impl Traces {
         }
     }
 
-    pub fn publish(&mut self, tiles: &VecModel<Image>) {
-        for (lane, sweep) in self.sweeps.iter_mut().enumerate() {
+    pub fn publish(&mut self, lanes: &[Rc<VecModel<Image>>]) {
+        for (sweep, tiles) in self.sweeps.iter_mut().zip(lanes) {
             for (tile, image) in sweep.take_dirty() {
-                tiles.set_row_data(lane * TILES + tile, image);
+                tiles.set_row_data(tile, image);
             }
         }
     }

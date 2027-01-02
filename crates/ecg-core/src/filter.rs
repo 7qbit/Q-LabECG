@@ -21,6 +21,13 @@ impl Biquad {
         }
     }
 
+    /// Zustand so setzen, als läge `x` schon ewig an. Liefert den Ausgang dazu.
+    fn prime(&mut self, x: f32) -> f32 {
+        let y = x * self.b.iter().sum::<f32>() / (1.0 + self.a[0] + self.a[1]);
+        self.z = [y - self.b[0] * x, self.b[2] * x - self.a[1] * y];
+        y
+    }
+
     fn step(&mut self, x: f32) -> f32 {
         let y = self.b[0] * x + self.z[0];
         self.z = [self.b[1] * x - self.a[0] * y + self.z[1], self.b[2] * x - self.a[1] * y];
@@ -28,21 +35,37 @@ impl Biquad {
     }
 }
 
-/// 0,5 Hz Hochpass, 50 Hz Kerbe, 40 Hz Tiefpass.
+/// 0,5 Hz Hochpass, 50 Hz Kerbe, Tiefpass (40 Hz, "glatt" 25 Hz).
 #[derive(Clone)]
-pub struct Monitor([Biquad; 3]);
+pub struct Monitor {
+    stages: [Biquad; 3],
+    primed: bool,
+}
+
+pub const LOWPASS_HZ: f32 = 40.0;
+pub const SMOOTH_LOWPASS_HZ: f32 = 25.0;
 
 impl Monitor {
     pub fn new(fs: f32) -> Self {
-        Self([
+        Self::with_lowpass(fs, LOWPASS_HZ)
+    }
+
+    pub fn with_lowpass(fs: f32, lowpass_hz: f32) -> Self {
+        let stages = [
             Biquad::new(fs, 0.5, FRAC_1_SQRT_2, |c| [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0]),
             Biquad::new(fs, 50.0, 30.0, |c| [1.0, -2.0 * c, 1.0]),
-            Biquad::new(fs, 40.0, FRAC_1_SQRT_2, |c| [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]),
-        ])
+            Biquad::new(fs, lowpass_hz, FRAC_1_SQRT_2, |c| [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]),
+        ];
+        Self { stages, primed: false }
     }
 
     pub fn step(&mut self, x: f32) -> f32 {
-        self.0.iter_mut().fold(x, |v, f| f.step(v))
+        // Ohne Vorladen erzeugt der Gleichanteil beim Start einen großen Ausschlag
+        if !self.primed {
+            self.primed = true;
+            self.stages.iter_mut().fold(x, |v, f| f.prime(v));
+        }
+        self.stages.iter_mut().fold(x, |v, f| f.step(v))
     }
 }
 
@@ -56,6 +79,12 @@ mod tests {
             .map(|n| filter.step((TAU * hz * n as f32 / 300.0).sin()))
             .skip(1500)
             .fold(0.0, |m, v| m.max(v.abs()))
+    }
+
+    #[test]
+    fn offset_causes_no_start_transient() {
+        let mut filter = Monitor::new(300.0);
+        assert!((0..600).all(|_| filter.step(-8000.0).abs() < 1.0));
     }
 
     #[test]

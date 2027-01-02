@@ -33,6 +33,8 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - Anzeige: Seitenleiste, 6 Kanal / Fokus (Antippen) / 1 Kanal (I), mm-Raster, Ton, Blinken; Trennung nach 3 s schlechtem Signal (`quality.rs`, 6 s Schonfrist), Neustart per "Live". Schwellen an echter Hardware prüfen.
 - Design nach colorpalette.pro (`ui/theme.slint`), Dunkel ist Standard, Hell per Taste. Logo: `docs/logo.svg`.
 - Kardia bleibt für BlueZ verbunden, wenn ein Prozess hart endet, und sendet dann nicht: `ecgd` trennt beim Beenden und vor jeder Suche.
+- Anzeige muss über `SLINT_BACKEND_LINUXFB=1` laufen (KMS-Pfad zeichnet immer alles neu: 100 % CPU, so ~26 %). Auflösung über `video=` in cmdline.txt. Kein Verlauf/"drop-shadow" unter häufig neu gezeichneten Flächen.
+- Signalverlust: 12 s Schonfrist, dann 5 s schlecht. Einstellungen in `/var/lib/ecg-display/settings`. "AUS" noch nicht am Gerät ausgelöst.
 - Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 
 ## Nächste Schritte

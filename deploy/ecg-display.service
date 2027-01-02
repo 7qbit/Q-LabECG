@@ -9,10 +9,14 @@ After=getty@tty1.service
 ExecStart=/usr/local/bin/ecg-display
 User=pi
 SupplementaryGroups=video input render audio
-Environment=SLINT_BACKEND=linuxkms-software SLINT_DRM_MODE=9
+# LINUXFB: Im KMS-Pfad von Slint 1.19 (drei Puffer) zeichnet der Software-Renderer jedes Bild komplett neu.
+Environment=SLINT_BACKEND=linuxkms-software SLINT_BACKEND_LINUXFB=1
+# Konsole leeren und Cursor ausblenden, sonst scheint er durch
+ExecStartPre=+/bin/sh -c 'printf "\\033[?25l\\033[2J" > /dev/tty1'
 Restart=always
 RestartSec=3
 NoNewPrivileges=yes
+StateDirectory=ecg-display
 
 [Install]
 WantedBy=multi-user.target

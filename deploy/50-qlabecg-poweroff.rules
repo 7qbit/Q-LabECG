@@ -1,0 +1,10 @@
+// Der Dienstbenutzer darf das Gerät ausschalten (Taste am Display), sonst nichts.
+polkit.addRule(function (action, subject) {
+    var powerOff = [
+        "org.freedesktop.login1.power-off",
+        "org.freedesktop.login1.power-off-multiple-sessions",
+    ];
+    if (subject.user === "pi" && powerOff.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});

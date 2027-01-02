@@ -1,7 +1,8 @@
-import { Theme, Key, Card } from "theme.slint";
+import { Theme, Key, Card, Shadow } from "theme.slint";
 
 export component Main inherits Window {
-    in property <[image]> tiles;
+    // je sichtbarer Ableitung die Kacheln; verschachtelt, damit nur Geändertes neu gezeichnet wird
+    in property <[[image]]> lanes;
     in property <[string]> leads;
     in property <length> lane-height;
     in property <length> lane-gap;
@@ -13,15 +14,22 @@ export component Main inherits Window {
     in property <string> signal: "--";
     in property <string> gain: "10 mm/mV";
     in property <bool> running;
+    in property <bool> smooth;
     in property <bool> single-mode;
     in property <bool> beat;
     in-out property <bool> dark <=> Theme.dark;
     in-out property <bool> show-hint;
     out property <bool> paused;
-    out property <bool> sound: true;
-    out property <bool> blink: true;
+    in property <bool> sound: true;
+    in property <bool> blink: true;
     callback toggle-live;
-    callback set-single(bool);
+    callback toggle-single;
+    callback toggle-smooth;
+    callback toggle-sound;
+    callback toggle-blink;
+    callback retry;
+    callback power-off;
+    property <bool> ask-power;
     callback tap-lane(int);
     callback next-gain;
     callback toggle-theme;
@@ -34,15 +42,20 @@ export component Main inherits Window {
     // Navigation
     Image { x: 28px; y: 8px; width: 56px; height: 56px; source: @image-url("img/logo.png"); }
     Text { x: 0px; y: 68px; width: 112px; horizontal-alignment: center; text: "Q-LabECG"; color: Theme.text; font-family: "Orbitron"; font-size: 13px; font-weight: 700; }
-    Key { x: 8px; y: 90px; width: 96px; height: 76px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
-    Key { x: 8px; y: 172px; width: 96px; height: 76px; label: "6 KANAL"; value: "mit Bein"; active: !root.single-mode; clicked => { root.set-single(false); } }
-    Key { x: 8px; y: 254px; width: 96px; height: 76px; label: "1 KANAL"; value: "nur Daumen"; active: root.single-mode; clicked => { root.set-single(true); } }
-    Key { x: 8px; y: 344px; width: 96px; height: 76px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
-    Key { x: 8px; y: 426px; width: 96px; height: 76px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
-    Key { x: 8px; y: 516px; width: 96px; height: 76px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.sound = !root.sound; } }
-    Key { x: 8px; y: 598px; width: 96px; height: 76px; label: "BLINKEN"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.blink = !root.blink; } }
-    Key { x: 8px; y: 702px; width: 96px; height: 76px; label: Theme.dark ? "HELL" : "DUNKEL"; value: "Design"; clicked => { root.toggle-theme(); } }
+    Key { x: 8px; y: 90px; width: 96px; height: 72px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
+    Key { x: 8px; y: 170px; width: 96px; height: 72px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
+    Key { x: 8px; y: 258px; width: 96px; height: 72px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
+    Key { x: 8px; y: 338px; width: 96px; height: 72px; label: "GLÄTTEN"; value: root.smooth ? "25 Hz" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
+    Key { x: 8px; y: 418px; width: 96px; height: 72px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
+    Key { x: 8px; y: 506px; width: 96px; height: 72px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
+    Key { x: 8px; y: 586px; width: 96px; height: 72px; label: "BLINKEN"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.toggle-blink(); } }
+    Key { x: 8px; y: 698px; width: 96px; height: 38px; label: Theme.dark ? "HELL" : "DUNKEL"; clicked => { root.toggle-theme(); } }
+    Key { x: 8px; y: 744px; width: 96px; height: 38px; label: "AUS"; face: Theme.danger; ink: white; clicked => { root.ask-power = true; } }
 
+    for c in [
+        { x: 120px, w: 274px }, { x: 402px, w: 160px }, { x: 570px, w: 120px },
+        { x: 698px, w: 150px }, { x: 856px, w: 110px }, { x: 974px, w: 294px },
+    ]: Shadow { x: c.x + 1px; y: 11px; width: c.w; height: 64px; }
     Card { x: 120px; y: 8px; width: 274px; height: 64px; label: "STATUS"; value: root.status; accent: root.status == "Live" ? Theme.ok : Theme.info; }
     Card { x: 402px; y: 8px; width: 160px; height: 64px; label: "PULS /MIN"; value: root.bpm;
         Text { x: parent.width - 50px; y: 8px; text: "♥"; font-size: 38px; color: root.beat ? #ff4d5e : Theme.muted; }
@@ -57,13 +70,13 @@ export component Main inherits Window {
     // Kurven: je Ableitung 19 Kacheln zu 60 px
     for lead[l] in root.leads: Rectangle {
         x: 126px; y: 80px + l * (root.lane-height + root.lane-gap); width: 1140px; height: root.lane-height;
-        for t in 19: Image { x: t * 60px; y: 0px; width: 60px; height: parent.height; source: root.tiles[l * 19 + t]; }
+        for tile[t] in root.lanes[l]: Image { x: t * 60px; y: 0px; width: 60px; height: parent.height; source: tile; }
         Rectangle { x: 6px; y: 6px; width: 52px; height: 26px; border-radius: 6px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
             Text { text: lead; color: Theme.text; font-size: 15px; font-weight: 700; }
         }
         TouchArea { clicked => { root.tap-lane(l); } }
     }
-    Text { x: 126px; y: 780px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · 25 mm/s · 0,5-40 Hz"; color: Theme.muted; font-size: 12px; }
+    Text { x: 126px; y: 780px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · 25 mm/s · " + (root.smooth ? "0,5-25 Hz" : "0,5-40 Hz"); color: Theme.muted; font-size: 12px; }
 
     // Einmalige Meldung nach Signalverlust
     if root.show-hint: Rectangle {
@@ -75,10 +88,24 @@ export component Main inherits Window {
             Text { x: 32px; y: 28px; text: "Kein sauberes Signal"; font-size: 28px; font-weight: 700; color: Theme.text; }
             Text { x: 32px; y: 84px; width: parent.width - 64px; wrap: word-wrap; font-size: 20px; color: Theme.text;
                 text: root.single-mode
-                    ? "Bitte das Gerät neu greifen: beide Daumen ruhig auf die oberen Elektroden.\n\nDann links auf „LIVE“ tippen."
-                    : "Bitte das Gerät neu aufsetzen: Daumen auf die oberen Elektroden, Unterseite auf die nackte Haut am linken Bein.\n\nDann links auf „LIVE“ tippen.";
+                    ? "Bitte das Gerät neu greifen: beide Daumen ruhig auf die oberen Elektroden."
+                    : "Bitte das Gerät neu aufsetzen: Daumen auf die oberen Elektroden, Unterseite auf die nackte Haut am linken Bein.";
             }
-            Key { x: parent.width - 172px; y: parent.height - 76px; width: 140px; height: 54px; label: "OK"; clicked => { root.show-hint = false; } }
+            Key { x: parent.width - 422px; y: parent.height - 76px; width: 140px; height: 54px; label: "STOP"; clicked => { root.show-hint = false; } }
+            Key { x: parent.width - 262px; y: parent.height - 76px; width: 230px; height: 54px; label: "WEITER VERSUCHEN"; clicked => { root.retry(); } }
+        }
+    }
+
+    // Ausschalten nur nach Bestätigung (versehentliches Tippen)
+    if root.ask-power: Rectangle {
+        background: #000a;
+        TouchArea { }
+        Rectangle {
+            width: 520px; height: 220px; border-radius: 12px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+            Text { x: 32px; y: 28px; text: "Gerät ausschalten?"; font-size: 28px; font-weight: 700; color: Theme.text; }
+            Text { x: 32px; y: 80px; width: parent.width - 64px; wrap: word-wrap; font-size: 18px; color: Theme.text; text: "Einstellungen bleiben gespeichert. Zum Einschalten Strom kurz trennen."; }
+            Key { x: 32px; y: parent.height - 76px; width: 200px; height: 54px; label: "ABBRECHEN"; clicked => { root.ask-power = false; } }
+            Key { x: parent.width - 232px; y: parent.height - 76px; width: 200px; height: 54px; label: "AUSSCHALTEN"; face: Theme.danger; ink: white; clicked => { root.ask-power = false; root.power-off(); } }
         }
     }
 }

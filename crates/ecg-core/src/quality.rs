@@ -1,9 +1,9 @@
 //! Erkennt, ob ein brauchbares Signal ankommt (Kontakt), ohne es zu bewerten.
 
 /// Nach dem Verbinden schwingen Kontakt und Filter ein.
-const GRACE_S: u32 = 6;
+const GRACE_S: u32 = 12;
 /// So viele unbrauchbare Sekunden in Folge gelten als Signalverlust.
-const BAD_LIMIT_S: u32 = 3;
+const BAD_LIMIT_S: u32 = 5;
 const RAIL: u16 = 30_000;
 const FLAT_RAW: i32 = 40;
 const WILD_FILTERED: f32 = 15_000.0;
@@ -71,9 +71,10 @@ mod tests {
     }
 
     #[test]
-    fn three_bad_seconds_after_good_signal() {
+    fn bad_seconds_after_good_signal() {
         for bad in [0i16, 32_000] {
-            assert_eq!(lost_after(|n| if n < 3000 { good(n) } else { (bad, false) }).map(|s| s <= 14), Some(true));
+            let seconds = lost_after(|n| if n < 6000 { good(n) } else { (bad, false) }).expect("Verlust");
+            assert!((24..=28).contains(&seconds), "{seconds}");
         }
     }
 

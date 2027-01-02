@@ -55,7 +55,9 @@ Dienst `ecgd` liest die Kardia, `ecg-display` zeigt 6 Ableitungen ohne Desktop. 
     docker run --rm -v "$PWD":/src qlabecg-build cargo build --release
 
 Auf den Pi: die beiden Programme aus `target/release/` nach `/usr/local/bin/`, die Units aus `deploy/` nach `/etc/systemd/system/`, dann `sudo systemctl enable --now ecgd ecg-display`.
-`SLINT_DRM_MODE` in der Display-Unit hängt vom Bildschirm ab. Solange `ecgd` läuft, nicht gleichzeitig `record.py` starten.
+Für die Taste "AUS": `deploy/50-qlabecg-poweroff.rules` nach `/etc/polkit-1/rules.d/`.
+Auflösung: in `/boot/firmware/cmdline.txt` (eine Zeile) `video=HDMI-A-1:1280x800@60 vt.global_cursor_default=0` anhängen, neu starten.
+Solange `ecgd` läuft, nicht gleichzeitig `record.py` starten.
 
 ## Releases
 
