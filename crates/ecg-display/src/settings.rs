@@ -13,7 +13,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { dark: true, sound: true, blink: true, smooth: true, single_lead: false, gain: 0 }
+        Self { dark: true, sound: false, blink: true, smooth: true, single_lead: false, gain: 0 }
     }
 }
 

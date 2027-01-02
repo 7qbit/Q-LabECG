@@ -104,6 +104,12 @@ impl Sweep {
         self.x = (x + 1) % WIDTH;
     }
 
+    /// Schreibposition: Spalte und Zeile der zuletzt gezeichneten Stelle.
+    pub fn head(&self) -> (f32, f32) {
+        let x = (self.x + WIDTH - 1) % WIDTH;
+        (x as f32, self.last_y.unwrap_or(self.height as f32 / 2.0))
+    }
+
     fn restore(&mut self, x: usize) {
         let (height, palette) = (self.height, self.palette);
         let pixels = self.tiles[x / TILE_W].make_mut_slice();

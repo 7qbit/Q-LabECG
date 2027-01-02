@@ -35,6 +35,26 @@ impl Biquad {
     }
 }
 
+/// Nur die 50-Hz-Kerbe; die Differenz zum Eingang ist das Netzbrummen.
+pub struct Notch {
+    stage: Biquad,
+    primed: bool,
+}
+
+impl Notch {
+    pub fn new(fs: f32) -> Self {
+        Self { stage: Biquad::new(fs, 50.0, 5.0, |c| [1.0, -2.0 * c, 1.0]), primed: false }
+    }
+
+    pub fn step(&mut self, x: f32) -> f32 {
+        if !self.primed {
+            self.primed = true;
+            self.stage.prime(x);
+        }
+        self.stage.step(x)
+    }
+}
+
 /// 0,5 Hz Hochpass, 50 Hz Kerbe, Tiefpass (40 Hz, "glatt" 25 Hz).
 #[derive(Clone)]
 pub struct Monitor {

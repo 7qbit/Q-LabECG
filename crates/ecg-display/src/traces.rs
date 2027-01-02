@@ -99,6 +99,15 @@ impl Traces {
         }
     }
 
+    pub fn heads(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
+        self.sweeps.iter().map(Sweep::head)
+    }
+
+    /// Ein gestörtes Sample: blaue Linie im Tempo der Kurve.
+    pub fn gap(&mut self) {
+        self.flat(1.0 / FS);
+    }
+
     /// Blaue Nulllinie für die Zeit ohne Daten.
     pub fn flat(&mut self, seconds: f32) {
         self.flat_phase += seconds * MM_PER_SECOND * PX_PER_MM as f32;

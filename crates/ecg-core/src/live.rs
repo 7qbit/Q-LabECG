@@ -10,7 +10,10 @@ pub enum Message {
     Searching,
     Connected { battery: Option<u8> },
     Samples(Vec<(i16, i16)>),
-    Beat,
+    /// So viele Samples waren Störung und werden nicht gezeichnet.
+    Noise(u32),
+    /// Alter der Schlagspitze in Samples, bezogen auf das zuletzt gesendete.
+    Beat(u32),
     Rhythm(Option<crate::rate::Rhythm>),
 }
 
@@ -26,7 +29,8 @@ impl fmt::Display for Message {
                 write!(f, "D")?;
                 pairs.iter().try_for_each(|(i, ii)| write!(f, " {i} {ii}"))
             }
-            Self::Beat => write!(f, "B"),
+            Self::Noise(n) => write!(f, "N {n}"),
+            Self::Beat(age) => write!(f, "B {age}"),
             Self::Rhythm(Some(r)) => write!(f, "R {} {}", r.bpm, r.rmssd_ms),
             Self::Rhythm(None) => write!(f, "R"),
         }
@@ -47,7 +51,8 @@ impl Message {
             ("D", values) if values.len() % 2 == 0 => Self::Samples(
                 values.chunks(2).map(|c| Some((c[0].parse().ok()?, c[1].parse().ok()?))).collect::<Option<_>>()?,
             ),
-            ("B", []) => Self::Beat,
+            ("N", [n]) => Self::Noise(n.parse().ok()?),
+            ("B", [age]) => Self::Beat(age.parse().ok()?),
             ("R", []) => Self::Rhythm(None),
             ("R", [bpm, rmssd]) => Self::Rhythm(Some(crate::rate::Rhythm {
                 bpm: bpm.parse().ok()?,
@@ -98,7 +103,8 @@ mod tests {
             Message::Searching,
             Message::Idle { lost: false },
             Message::Idle { lost: true },
-            Message::Beat,
+            Message::Beat(40),
+            Message::Noise(75),
             Message::Connected { battery: Some(92) },
             Message::Samples(vec![(1, -2), (300, 4)]),
             Message::Rhythm(Some(crate::rate::Rhythm { bpm: 60.0, rmssd_ms: 12.5 })),

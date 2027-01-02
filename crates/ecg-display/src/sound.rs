@@ -1,4 +1,7 @@
-//! Kurzer Monitorton je Schlag über ALSA (HDMI).
+//! Monitorton je Schlag über ALSA (HDMI).
+//!
+//! Das Gerät bleibt bei eingeschaltetem Ton offen und bekommt Stille: Öffnen je Schlag
+//! knackt und verschluckt bei HDMI den Anfang.
 use std::{f32::consts::TAU, sync::mpsc};
 
 use alsa::{
@@ -7,16 +10,29 @@ use alsa::{
 };
 
 const RATE: u32 = 48_000;
-const PERIOD: usize = 960; // 20 ms
+const PERIOD: usize = 480; // 10 ms
 
-/// 70 ms, 880 Hz, weich ein- und ausgeblendet gegen Knacken.
+enum Request {
+    Enable(bool),
+    Beep,
+}
+
+#[derive(Clone)]
+pub struct Sound(mpsc::Sender<Request>);
+
+/// 90 ms, 784 Hz mit leiser Oktave, weicher Anschlag und Ausklang (Stereo).
 fn tone() -> Vec<i16> {
-    let len = RATE as usize * 70 / 1000;
+    let len = RATE as usize * 90 / 1000;
+    let ramp = |n: usize, samples: usize| {
+        let x = (n as f32 / samples as f32).min(1.0);
+        0.5 - 0.5 * (TAU / 2.0 * x).cos()
+    };
     (0..len)
         .flat_map(|n| {
-            let fade = (n.min(len - n) as f32 / 240.0).min(1.0);
-            let v = (TAU * 880.0 * n as f32 / RATE as f32).sin() * fade * 9000.0;
-            [v as i16; 2]
+            let t = n as f32 / RATE as f32;
+            let envelope = ramp(n, RATE as usize / 125) * ramp(len - 1 - n, len / 2);
+            let v = (TAU * 784.0 * t).sin() + 0.2 * (TAU * 1568.0 * t).sin();
+            [(v * envelope * 6500.0) as i16; 2]
         })
         .collect()
 }
@@ -30,28 +46,58 @@ fn open() -> alsa::Result<PCM> {
         params.set_channels(2)?;
         params.set_rate(RATE, ValueOr::Nearest)?;
         params.set_period_size_near(PERIOD as _, ValueOr::Nearest)?;
-        params.set_buffer_size_near((PERIOD * 4) as _)?;
+        params.set_buffer_size_near((PERIOD * 5) as _)?;
         pcm.hw_params(&params)?;
     }
     Ok(pcm)
 }
 
-/// Liefert den Auslöser. Ohne Audiogerät bleibt er wirkungslos.
-pub fn start() -> mpsc::Sender<()> {
-    let (tx, rx) = mpsc::channel::<()>();
-    std::thread::spawn(move || {
-        let tone = tone();
-        // Nur während eines Tons geöffnet: kein Dauerbetrieb, keine CPU-Last in der Stille
-        while rx.recv().is_ok() {
-            let played = open().and_then(|pcm| {
-                pcm.io_i16()?.writei(&tone)?;
-                pcm.drain()
-            });
-            if let Err(error) = played {
-                eprintln!("Ton: {error}");
+/// Läuft, bis der Ton ausgeschaltet wird.
+fn play(pcm: &PCM, rx: &mpsc::Receiver<Request>) -> alsa::Result<()> {
+    let tone = tone();
+    let io = pcm.io_i16()?;
+    let mut position = tone.len();
+    let mut period = [0i16; PERIOD * 2];
+    loop {
+        for request in rx.try_iter() {
+            match request {
+                Request::Enable(false) => return Ok(()),
+                Request::Enable(true) => {}
+                Request::Beep => position = 0,
             }
-            while rx.try_recv().is_ok() {}
         }
-    });
-    tx
+        for sample in &mut period {
+            *sample = tone.get(position).copied().unwrap_or(0);
+            position = (position + 1).min(tone.len());
+        }
+        // blockiert im Takt der Soundkarte
+        if let Err(error) = io.writei(&period) {
+            pcm.try_recover(error, true)?;
+        }
+    }
+}
+
+impl Sound {
+    /// Ohne Audiogerät bleibt alles wirkungslos.
+    pub fn start() -> Self {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            while let Ok(request) = rx.recv() {
+                if matches!(request, Request::Enable(true)) {
+                    if let Err(error) = open().and_then(|pcm| play(&pcm, &rx)) {
+                        eprintln!("Ton: {error}");
+                    }
+                }
+            }
+        });
+        Self(tx)
+    }
+
+    pub fn enable(&self, on: bool) {
+        let _ = self.0.send(Request::Enable(on));
+    }
+
+    pub fn beep(&self) {
+        let _ = self.0.send(Request::Beep);
+    }
 }

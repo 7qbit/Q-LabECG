@@ -12,6 +12,14 @@ pub struct RateDetector {
     n: u64,
     last_beat: Option<u64>,
     rr: VecDeque<f32>,
+    /// Nach Überschreiten der Schwelle läuft die Suche nach der Spitze.
+    candidate: Option<Candidate>,
+}
+
+struct Candidate {
+    peak_at: u64,
+    height: f32,
+    left: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -23,11 +31,18 @@ pub struct Rhythm {
 
 impl RateDetector {
     pub fn new(fs: f32) -> Self {
-        Self { fs, previous: 0.0, window: VecDeque::new(), sum: 0.0, peak: 0.0, n: 0, last_beat: None, rr: VecDeque::new() }
+        Self { fs, previous: 0.0, window: VecDeque::new(), sum: 0.0, peak: 0.0, n: 0, last_beat: None, rr: VecDeque::new(), candidate: None }
     }
 
-    /// Erwartet ein gefiltertes Signal. `true` bei einem erkannten Schlag.
-    pub fn step(&mut self, x: f32) -> bool {
+    /// Vergisst die Abstände, z. B. nach Störung.
+    pub fn interrupt(&mut self) {
+        self.rr.clear();
+        self.last_beat = None;
+        self.candidate = None;
+    }
+
+    /// Erwartet ein gefiltertes Signal. Bei einem Schlag: Samples seit seiner Spitze.
+    pub fn step(&mut self, x: f32) -> Option<u32> {
         self.n += 1;
         let slope = (x - self.previous).powi(2);
         self.previous = x;
@@ -38,12 +53,31 @@ impl RateDetector {
         }
         // Schwelle folgt der Spitzenenergie und klingt in wenigen Sekunden ab
         self.peak = (self.peak * (1.0 - 0.5 / self.fs)).max(self.sum);
+        // Zeitpunkt ist die Spitze, nicht die Schwelle: das verringert das Zittern der RR-Abstände
+        if let Some(c) = &mut self.candidate {
+            if x.abs() > c.height {
+                (c.height, c.peak_at) = (x.abs(), self.n);
+            }
+            c.left -= 1;
+            if c.left == 0 {
+                let peak_at = c.peak_at;
+                self.candidate = None;
+                self.beat(peak_at);
+                return Some((self.n - peak_at) as u32);
+            }
+            return None;
+        }
         let since = self.last_beat.map(|b| (self.n - b) as f32 / self.fs);
         // erste Sekunde: Filter schwingt ein
         if self.n < self.fs as u64 || self.sum <= 0.4 * self.peak || since.is_some_and(|s| s < 0.3) {
-            return false;
+            return None;
         }
-        match since {
+        self.candidate = Some(Candidate { peak_at: self.n, height: x.abs(), left: (0.12 * self.fs) as u32 });
+        None
+    }
+
+    fn beat(&mut self, at: u64) {
+        match self.last_beat.map(|b| (at - b) as f32 / self.fs) {
             Some(s) if s <= 2.0 => {
                 self.rr.push_back(s * 1000.0);
                 if self.rr.len() > HISTORY {
@@ -53,8 +87,7 @@ impl RateDetector {
             Some(_) => self.rr.clear(),
             None => {}
         }
-        self.last_beat = Some(self.n);
-        true
+        self.last_beat = Some(at);
     }
 
     /// `None`, solange zu wenige Schläge vorliegen oder seit 3 s keiner kam.
@@ -94,14 +127,14 @@ mod tests {
         for bpm in [50.0, 75.0, 120.0] {
             let found = run(bpm, 12.0).expect("Rhythmus");
             assert!((found.bpm - bpm).abs() < 2.0, "{bpm}: {found:?}");
-            assert!(found.rmssd_ms < 15.0);
+            assert!(found.rmssd_ms < 5.0, "{found:?}");
         }
     }
 
     #[test]
     fn silence_has_no_rate() {
         let mut detector = RateDetector::new(300.0);
-        assert!((0..3000).all(|_| !detector.step(0.0)));
+        assert!((0..3000).all(|_| detector.step(0.0).is_none()));
         assert_eq!(detector.rhythm(), None);
     }
 }

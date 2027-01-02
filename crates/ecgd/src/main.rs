@@ -6,16 +6,16 @@ use std::{
     time::Duration,
 };
 
+mod signal;
+
 use anyhow::{bail, Context, Result};
 use bluer::{gatt::remote::Characteristic, Adapter, AdapterEvent, Device, Uuid};
 use ecg_core::{
-    filter::Monitor,
     live::{Command, Message},
     protocol,
-    quality::ContactMonitor,
-    rate::RateDetector,
 };
 use futures::{pin_mut, StreamExt};
+use crate::signal::Signal;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::UnixListener,
@@ -249,36 +249,16 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
     pin_mut!(packets);
     hub.set_status(Message::Connected { battery });
 
-    let fs = protocol::SAMPLE_RATE_HZ;
     let control = hub.control.subscribe();
     let mut single = control.borrow().single_lead;
-    let fresh = || (Monitor::new(fs as f32), RateDetector::new(fs as f32), ContactMonitor::new(fs));
-    let (mut filter, mut detector, mut contact) = fresh();
-    let mut since_report = 0;
+    let mut signal = Signal::new(single);
     while let Ok(Some(payload)) = timeout(SILENCE, packets.next()).await {
         let Some(pairs) = protocol::decode(&payload) else { continue };
         if control.borrow().single_lead != single {
             single = !single;
-            (filter, detector, contact) = fresh();
+            signal = Signal::new(single);
         }
-        let (mut beat, mut lost) = (false, false);
-        for &(i, ii) in &pairs {
-            let raw = if single { i } else { ii };
-            let filtered = filter.step(f32::from(raw));
-            let detected = detector.step(filtered);
-            beat |= detected;
-            lost |= contact.step(raw, filtered, detected);
-        }
-        since_report += pairs.len();
-        hub.send(Message::Samples(pairs));
-        if beat {
-            hub.send(Message::Beat);
-        }
-        if since_report >= fs as usize {
-            since_report = 0;
-            hub.send(Message::Rhythm(detector.rhythm()));
-        }
-        if lost {
+        if signal.push(&pairs, hub) {
             break;
         }
     }
