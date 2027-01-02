@@ -169,9 +169,9 @@ Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
 |---|---|
 | ![Profil](docs/screenshots/setup-profil.png) | ![Speicher](docs/screenshots/setup-speicher.png) |
 
-| KI-Hinweise | |
+| KI-Hinweise | Ziel nicht erreichbar |
 |---|---|
-| ![KI](docs/screenshots/setup-ki.png) | |
+| ![KI](docs/screenshots/setup-ki.png) | ![Wartet](docs/screenshots/verlauf-wartet.png) |
 
 | Netzwerkziel | Bildschirmtastatur |
 |---|---|
