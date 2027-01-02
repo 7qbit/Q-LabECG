@@ -71,6 +71,8 @@ pub enum Command {
     /// Nur Ableitung I (zwei Daumen, kein Bein).
     SingleLead(bool),
     PowerOff,
+    /// Während einer Aufnahme später trennen.
+    Patient(bool),
 }
 
 impl fmt::Display for Command {
@@ -81,13 +83,16 @@ impl fmt::Display for Command {
             Self::SingleLead(true) => "leads 1",
             Self::SingleLead(false) => "leads 6",
             Self::PowerOff => "poweroff",
+            Self::Patient(true) => "patient on",
+            Self::Patient(false) => "patient off",
         })
     }
 }
 
 impl Command {
     pub fn parse(line: &str) -> Option<Self> {
-        [Self::Start, Self::Stop, Self::SingleLead(true), Self::SingleLead(false), Self::PowerOff]
+        use Command::{Patient, PowerOff, SingleLead, Start, Stop};
+        [Start, Stop, SingleLead(true), SingleLead(false), PowerOff, Patient(true), Patient(false)]
             .into_iter()
             .find(|c| c.to_string() == line.trim())
     }

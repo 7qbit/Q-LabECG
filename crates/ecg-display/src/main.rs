@@ -1,11 +1,16 @@
 //! Live-Anzeige auf dem Gerät. Technisches Experiment, kein Medizinprodukt.
 mod clock;
 mod gain;
+mod manage;
+mod personal;
 mod playout;
 mod power;
+mod records;
 mod screen;
 mod settings;
+mod share;
 mod sound;
+mod store;
 mod sysinfo;
 mod sweep;
 mod traces;
@@ -32,6 +37,11 @@ use playout::Playout;
 use sound::Sound;
 use settings::{Settings, DISPLAY_OFF, GAINS, POWER_OFF, SPEEDS, STANDBY, ZONES};
 use power::Stage;
+use personal::Personal;
+use manage::Edit;
+use records::Viewing;
+use store::Library;
+use ecg_core::recording::{Recorder, Recording};
 use sweep::{Palette, DARK, LIGHT};
 use traces::{lane_height, Traces, LANE_GAP};
 
@@ -73,6 +83,22 @@ struct State {
     /// Standby hat die Suche angehalten und setzt sie beim Wecken fort.
     resume: bool,
     info_at: Option<(i32, Instant)>,
+    recorder: Option<Recorder>,
+    /// Beendet, aber noch nicht gespeichert oder verworfen.
+    finished: Option<(String, Recording)>,
+    library: Library,
+    personal: Personal,
+    viewing: Option<Viewing>,
+    edit: Option<Edit>,
+    buffer: String,
+    unlocked: bool,
+    pin_failures: u32,
+    pin_blocked: Option<Instant>,
+    /// Erster Eintrag der Verlaufsseite.
+    first: usize,
+    /// Geöffnetes Netzwerkziel.
+    target: Option<usize>,
+    sending: Option<mpsc::Receiver<Result<(), String>>>,
 }
 
 impl State {
@@ -122,7 +148,7 @@ impl State {
     fn end_live(&mut self) {
         self.playout.clear();
         self.beats.clear();
-        if std::mem::take(&mut self.live) {
+        if std::mem::take(&mut self.live) && self.viewing.is_none() {
             self.traces.blank();
         }
     }
@@ -143,7 +169,7 @@ impl State {
             return;
         }
         match page {
-            0 => {
+            6 => {
                 ui.set_hardware(rows(sysinfo::hardware()));
                 ui.set_software(rows(sysinfo::software()));
             }
@@ -164,6 +190,13 @@ impl State {
             return;
         }
         let dark = stage != Stage::Active;
+        // nach dem Wecken wieder gesperrt
+        if dark && self.personal.has_pin() {
+            self.unlocked = false;
+            self.cancel_edit(ui);
+            self.close_view(ui, false);
+            self.show_pages(ui);
+        }
         if dark != (self.stage != Stage::Active) {
             ui.set_asleep(dark);
             if let Err(error) = screen::set(!dark) {
@@ -183,6 +216,19 @@ impl State {
         self.stage = stage;
     }
 
+    /// Abweichende Verstärkung einer Spur immer anschreiben.
+    fn label_lanes(&self) {
+        for (row, (&lead, used)) in self.shown.iter().zip(self.traces.gains()).enumerate() {
+            let name = match used {
+                Some(g) if g != self.settings.gain => format!("{} ·{g}", protocol::LEADS[lead]),
+                _ => protocol::LEADS[lead].to_owned(),
+            };
+            if self.names.row_data(row).is_some_and(|n| n != name.as_str()) {
+                self.names.set_row_data(row, name.into());
+            }
+        }
+    }
+
     fn clear_values(ui: &Main) {
         ui.set_bpm("--".into());
         ui.set_rmssd("--".into());
@@ -190,13 +236,14 @@ impl State {
     }
 
     fn handle(&mut self, ui: &Main, message: Message) {
+        self.record(ui, &message);
         match message {
             Message::Idle { lost } => {
                 self.end_live();
                 ui.set_running(false);
                 ui.set_status(if lost { "Signal verloren" } else { "Bereit" }.into());
                 Self::clear_values(ui);
-                if lost {
+                if lost && !ui.get_show_result() {
                     ui.set_show_hint(true);
                 }
             }
@@ -214,6 +261,7 @@ impl State {
                 ui.set_running(true);
                 ui.set_status("Live".into());
                 ui.set_battery(battery.map_or("--".into(), |b| format!("{b} %").into()));
+                self.arm();
             }
             Message::Samples(pairs) => {
                 self.last_data = Instant::now();
@@ -243,6 +291,11 @@ impl State {
     }
 
     fn tick(&mut self, ui: &Main, elapsed: f32, sound: &Sound) {
+        if self.viewing.is_some() {
+            self.playout.clear();
+            self.beats.clear();
+            return;
+        }
         let draw = !ui.get_paused();
         let gain = self.settings.gain;
         for sample in self.playout.take(elapsed, FS) {
@@ -265,16 +318,7 @@ impl State {
             ui.set_beat(false);
         }
         self.traces.publish(&self.lanes);
-        // abweichende Verstärkung einer Spur immer anschreiben
-        for (row, (&lead, used)) in self.shown.iter().zip(self.traces.gains()).enumerate() {
-            let name = match used {
-                Some(g) if g != self.settings.gain => format!("{} ·{g}", protocol::LEADS[lead]),
-                _ => protocol::LEADS[lead].to_owned(),
-            };
-            if self.names.row_data(row).is_some_and(|n| n != name.as_str()) {
-                self.names.set_row_data(row, name.into());
-            }
-        }
+        self.label_lanes();
         for (row, (x, y)) in self.traces.heads().enumerate() {
             let head = Head { x, y };
             if self.heads.row_data(row) != Some(head.clone()) {
@@ -311,12 +355,16 @@ struct Daemon {
     stream: Arc<Mutex<Option<UnixStream>>>,
     /// Gewählter Modus; wird nach jedem Verbinden erneut gemeldet.
     single_lead: Arc<AtomicBool>,
+    /// Aufnahmedauer gewählt: der Dienst trennt später.
+    patient: Arc<AtomicBool>,
 }
 
 impl Daemon {
     fn send(&self, command: Command) {
-        if let Command::SingleLead(single) = command {
-            self.single_lead.store(single, Ordering::Relaxed);
+        match command {
+            Command::SingleLead(single) => self.single_lead.store(single, Ordering::Relaxed),
+            Command::Patient(patient) => self.patient.store(patient, Ordering::Relaxed),
+            _ => {}
         }
         if let Some(stream) = self.stream.lock().expect("Socket").as_mut() {
             let _ = writeln!(stream, "{command}");
@@ -330,6 +378,7 @@ impl Daemon {
             if let Ok(stream) = UnixStream::connect(ecg_core::live::SOCKET) {
                 *daemon.stream.lock().expect("Socket") = stream.try_clone().ok();
                 daemon.send(Command::SingleLead(daemon.single_lead.load(Ordering::Relaxed)));
+                daemon.send(Command::Patient(daemon.patient.load(Ordering::Relaxed)));
                 for line in BufReader::new(stream).lines().map_while(Result::ok) {
                     if let Some(message) = Message::parse(&line) {
                         if tx.send(message).is_err() {
@@ -360,6 +409,57 @@ fn trend_image(values: &VecDeque<Option<f32>>) -> Image {
         }
     }
     Image::from_rgba8_premultiplied(buffer)
+}
+
+/// Rückrufe für Aufnahme, Verlauf, Profil und Speicher.
+fn bind(ui: &Main, state: &Rc<RefCell<State>>, daemon: &Daemon) {
+    macro_rules! on {
+        ($setter:ident, |$u:ident, $s:ident $(, $arg:ident)*| $body:expr) => {{
+            let (weak, shared) = (ui.as_weak(), state.clone());
+            ui.$setter(move |$($arg),*| {
+                let Some($u) = weak.upgrade() else { return };
+                let mut $s = shared.borrow_mut();
+                $body;
+            });
+        }};
+    }
+    on!(on_save_result, |ui, state| state.save_result(&ui));
+    on!(on_discard_result, |ui, state| state.discard_result(&ui));
+    on!(on_show_page, |ui, state, page| {
+        state.target = None;
+        if page < 0 {
+            state.unlocked = false;
+        } else {
+            ui.set_page(page);
+            state.show_pages(&ui);
+        }
+    });
+    on!(on_unlock, |ui, state| state.edit(&ui, Edit::Unlock));
+    let link = daemon.clone();
+    on!(on_open_entry, |ui, state, index| state.open_entry(&ui, &link, index.max(0) as usize));
+    on!(on_list_previous, |ui, state| state.turn_list(&ui, false));
+    on!(on_list_next, |ui, state| state.turn_list(&ui, true));
+    on!(on_view_previous, |ui, state| state.turn_view(&ui, false));
+    on!(on_view_next, |ui, state| state.turn_view(&ui, true));
+    on!(on_view_close, |ui, state, to_list| state.close_view(&ui, to_list));
+    on!(on_view_delete, |ui, state| state.delete_viewed(&ui));
+    on!(on_open_send, |ui, state| state.open_send(&ui));
+    on!(on_send_to, |ui, state, target| state.send_viewed(&ui, target.max(0) as usize));
+    on!(on_edit_name, |ui, state| state.edit(&ui, Edit::Name));
+    on!(on_edit_birthday, |ui, state| state.edit(&ui, Edit::Birthday));
+    on!(on_set_pin, |ui, state| state.edit(&ui, Edit::PinNew));
+    on!(on_clear_pin, |ui, state| state.clear_pin(&ui));
+    on!(on_next_keep, |ui, state| state.next_keep(&ui));
+    on!(on_edit_target, |ui, state, index| state.open_target(&ui, Some(index.max(0) as usize)));
+    on!(on_edit_field, |ui, state, index| state.edit(&ui, Edit::Field(index.max(0) as usize)));
+    on!(on_toggle_kind, |ui, state| state.toggle_kind(&ui));
+    on!(on_test_target, |ui, state| state.test_target(&ui));
+    on!(on_clear_target, |ui, state| state.clear_target(&ui));
+    on!(on_close_target, |ui, state| state.open_target(&ui, None));
+    on!(on_type_key, |ui, state, key| state.type_key(&ui, &key));
+    on!(on_backspace, |ui, state| state.backspace(&ui));
+    on!(on_accept_edit, |ui, state| state.accept_edit(&ui));
+    on!(on_cancel_edit, |ui, state| state.cancel_edit(&ui));
 }
 
 /// Rückruf mit Zugriff auf Oberfläche und Zustand.
@@ -396,6 +496,19 @@ fn main() -> Result<(), slint::PlatformError> {
         stage: Stage::Active,
         resume: false,
         info_at: None,
+        recorder: None,
+        finished: None,
+        library: Library::new(settings::state_dir().join("recordings")),
+        personal: Personal::load(),
+        viewing: None,
+        edit: None,
+        buffer: String::new(),
+        unlocked: false,
+        pin_failures: 0,
+        pin_blocked: None,
+        first: 0,
+        target: None,
+        sending: None,
     }));
     // falls der letzte Lauf bei dunklem Bildschirm endete
     if let Err(error) = screen::set(true) {
@@ -406,6 +519,7 @@ fn main() -> Result<(), slint::PlatformError> {
     state.borrow_mut().show(&ui, if settings.single_lead { View::Single } else { View::Six });
     let daemon = Daemon::default();
     daemon.single_lead.store(settings.single_lead, Ordering::Relaxed);
+    daemon.patient.store(settings.duration > 0, Ordering::Relaxed);
     let sound = Sound::start();
     sound.enable(settings.sound);
 
@@ -426,15 +540,20 @@ fn main() -> Result<(), slint::PlatformError> {
         link.send(Command::SingleLead(single));
         state.show(ui, if single { View::Single } else { View::Six });
         state.apply(ui, true);
+        // eine laufende Aufnahme passt nicht mehr dazu
+        state.recorder = None;
+        state.arm();
     }));
     ui.on_next_gain(action(&ui, &state, |ui, state| {
         state.settings.gain = settings::next(&GAINS, state.settings.gain);
         state.apply(ui, true);
+        state.draw_view(ui);
     }));
     ui.on_next_speed(action(&ui, &state, |ui, state| {
         state.settings.speed = settings::next(&SPEEDS, state.settings.speed);
         state.traces.set_speed(state.settings.speed);
         state.apply(ui, true);
+        state.draw_view(ui);
     }));
     ui.on_toggle_smooth(action(&ui, &state, |ui, state| {
         state.settings.smooth = !state.settings.smooth;
@@ -469,6 +588,7 @@ fn main() -> Result<(), slint::PlatformError> {
             View::Focus(_) => state.show(&ui, View::Six),
             View::Single => {}
         }
+        state.draw_view(&ui);
     });
 
     let link = daemon.clone();
@@ -478,13 +598,20 @@ fn main() -> Result<(), slint::PlatformError> {
         // Rückrufe, die selbst schon den Zustand halten, gibt es hier nicht
         shared.borrow_mut().touch(&ui, &link);
     });
-    let (weak, shared) = (ui.as_weak(), state.clone());
+    let (weak, shared, link) = (ui.as_weak(), state.clone(), daemon.clone());
     ui.on_set_duration(move |seconds| {
         let Some(ui) = weak.upgrade() else { return };
         let mut state = shared.borrow_mut();
         state.settings.duration = seconds.max(0) as u32;
         state.apply(&ui, true);
+        link.send(Command::Patient(state.settings.duration > 0));
+        state.recorder = None;
+        state.arm();
+        if state.live {
+            ui.set_status("Live".into());
+        }
     });
+    bind(&ui, &state, &daemon);
     let (weak, shared) = (ui.as_weak(), state.clone());
     ui.on_select_zone(move |index| {
         let Some(ui) = weak.upgrade() else { return };
@@ -521,7 +648,9 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             state.handle(&ui, message);
         }
-        if state.live {
+        state.poll_recording(&ui, &link);
+        state.poll_sending(&ui);
+        if state.live || state.sending.is_some() {
             state.active_at = Instant::now();
         }
         let stage = power::stage(state.active_at.elapsed(), &state.settings);

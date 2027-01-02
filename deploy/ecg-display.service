@@ -20,6 +20,9 @@ Restart=always
 RestartSec=3
 NoNewPrivileges=yes
 StateDirectory=ecg-display
+# Aufnahmen und Profil sind Gesundheitsdaten
+StateDirectoryMode=0700
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

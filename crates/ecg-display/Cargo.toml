@@ -1,6 +1,6 @@
 [package]
 name = "ecg-display"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -10,6 +10,9 @@ ecg-core = { path = "../ecg-core" }
 alsa = "0.9"
 jiff = "1"
 libc = "0.2"
+sha2 = "0.10"
+smb2 = "0.46"
+tokio = { version = "1", features = ["rt", "net", "time"] }
 slint = { version = "1.19", default-features = false, features = [
     "std", "compat-1-2", "backend-linuxkms-noseat", "renderer-software",
 ] }

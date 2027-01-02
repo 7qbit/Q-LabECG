@@ -40,16 +40,19 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - "Glätten" (`enhance.rs`): Median-Grundlinie und steigungsabhängige Glättung, 0,56 s Verzögerung, nur Anzeige.
 - Mitschnitte zum Abstimmen: `btmon -w` auf dem Pi, mit `cargo run -p ecg-core --example replay` abspielen. Nie ins Repo.
 - Skala bis 30 mm/mV: Passt eine Ableitung nicht in ihre Spur, wird nur sie kleiner gezeichnet und angeschrieben (`gain.rs`).
-- Setup-Gerüst (`ui/setup.slint`): System, Energie, Zeit, Netzwerk fertig; Profil, Speicher, Verlauf, KI sind Platzhalter. Energie: Display aus (`FBIOBLANK`), Standby (Suche aus), Ausschalten; noch nicht per Finger geprüft.
-- Als Nächstes: (2) Aufnahme in `ecgd` mit SQLite und Verlauf mit Blättern. Zeit läuft bei Störung weiter, Lücke markieren, nach 10 s ohne Signal abbrechen (Teil behalten möglich). (3) Profil, Bildschirmtastatur, PDF im Stil der Kardia-PDF ohne Bewertung, optionale PIN für Verlauf und Profil.
+- Setup: Verlauf, Profil, Speicher, Netzwerk, Energie, Zeit, System fertig, KI nur Hinweis. Energie (Display aus `FBIOBLANK`, Standby, Ausschalten) vom Nutzer bestätigt.
+- Aufnahme (`recording.rs`) läuft im Anzeigeprozess auf den Rohsamples; `ecgd` bekommt dafür `patient on` (30 s Anlauf, 10 s Geduld). Dateien statt SQLite: `<JJJJMMTT-HHMMSS>.ecg/.pdf` unter `/var/lib/ecg-display/recordings` (ein Nutzer, Höchstzahl 200, kein Abfragebedarf).
+- PDF (`pdf.rs`, `report.rs`) ohne Fremdbibliothek, 0,5-40 Hz vorwärts und rückwärts, Hinweis auf jeder Seite, keine Bewertung.
+- Profil, PIN (gesalzener Hash, nur Bildschirmsperre) und bis zu 3 Netzwerkziele in `/var/lib/ecg-display/personal` (0600, Passwörter Klartext). SMB 2/3 per Crate `smb2`, WebDAV/FTPS per System-`curl` (Zugangsdaten über stdin). Gegen Samba testen: `SMB_TEST=host:445 cargo test -p ecg-display -- --ignored`.
+- Noch nicht an echter Hardware/Gegenstelle geprüft: Aufnahme mit der Kardia, Bedienung per Finger, echtes NAS/Mac, WebDAV/FTPS.
 - Lizenz AGPL-3.0. Releases: `./tag-release.sh`, dann Tag pushen (Workflow legt das Release an). Codeberg-Spiegel per `.github/workflows/mirror.yml`, nie mit `--force`.
 - Ton standardmäßig aus; Anzeige braucht mit Testsignal ~44 % eines Kerns.
-- Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
+- Offen: Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 
 ## Nächste Schritte
 1. Aufnahme unter WLAN-Last wiederholen.
 2. Polarität und Skala mit einer Kardia-PDF vergleichen. 6553,6 Counts/mV ist nur eine Annahme.
-3. Daemon mit Live-Ansicht, dann PDF/Messwerte, dann KI-Anbindung und Caddy.
+3. Web-Verwaltung mit lokaler Anmeldung (Etappe 2), dann KI-Anbindung (Etappe 3, Bedarf offen).
 
 ## Offen
 - ST-Beurteilung braucht einen 0,05-Hz-Pfad (das PDF filtert 0,5-40 Hz).

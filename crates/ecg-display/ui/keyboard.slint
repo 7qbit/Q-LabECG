@@ -1,0 +1,74 @@
+import { Theme, Key } from "theme.slint";
+
+/// Bildschirmtastatur. Den Text führt Rust, hier werden nur Tasten gemeldet.
+export component Keyboard inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> hint;
+    /// nur Ziffern (PIN)
+    in property <bool> numeric;
+    callback key(string);
+    callback backspace;
+    callback accept;
+    callback cancel;
+
+    property <bool> shift;
+    property <bool> symbols;
+    property <[[string]]> lower: [
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "ß"],
+        ["q", "w", "e", "r", "t", "z", "u", "i", "o", "p", "ü"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ö", "ä"],
+        ["y", "x", "c", "v", "b", "n", "m", ".", "-", "_", "@"],
+    ];
+    property <[[string]]> upper: [
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "ß"],
+        ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"],
+        ["Y", "X", "C", "V", "B", "N", "M", ".", "-", "_", "@"],
+    ];
+    property <[[string]]> special: [
+        ["!", "\"", "§", "$", "%", "&", "/", "(", ")", "=", "?"],
+        ["+", "*", "#", "'", ",", ";", ":", "<", ">", "|", "\\"],
+        ["{", "}", "[", "]", "^", "°", "~", "`", "´", "µ", "é"],
+        ["à", "è", "ç", "ñ", "á", "í", "ó", "ú", "â", "ê", "ô"],
+    ];
+
+    background: #000c;
+    TouchArea { }
+
+    Rectangle {
+        width: 1180px; height: 560px; border-radius: 12px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+        Text { x: 32px; y: 20px; text: root.title; color: Theme.text; font-size: 24px; font-weight: 700; }
+        Text { x: 32px; y: 58px; text: root.hint; color: Theme.muted; font-size: 15px; }
+        Rectangle {
+            x: 32px; y: 90px; width: parent.width - 64px; height: 56px; border-radius: 8px;
+            background: Theme.background; border-width: 1px; border-color: Theme.edge;
+            Text { x: 16px; width: parent.width - 32px; height: parent.height; vertical-alignment: center; overflow: elide; text: root.text + "▏"; color: Theme.text; font-size: 26px; }
+        }
+
+        if !root.numeric: Rectangle {
+            x: 32px; y: 164px; width: 1116px; height: 380px;
+            for row[r] in root.symbols ? root.special : (root.shift ? root.upper : root.lower): Rectangle {
+                y: r * 70px; height: 62px;
+                for c[n] in row: Key { x: n * 102px; width: 94px; height: 62px; label: c; clicked => { root.key(c); } }
+            }
+            Key { x: 0px; y: 290px; width: 130px; height: 62px; label: "⇧"; active: root.shift; clicked => { root.shift = !root.shift; } }
+            Key { x: 138px; y: 290px; width: 130px; height: 62px; label: "#+="; active: root.symbols; clicked => { root.symbols = !root.symbols; } }
+            Key { x: 276px; y: 290px; width: 360px; height: 62px; label: "Leerzeichen"; clicked => { root.key(" "); } }
+            Key { x: 644px; y: 290px; width: 120px; height: 62px; label: "⌫"; clicked => { root.backspace(); } }
+            Key { x: 772px; y: 290px; width: 180px; height: 62px; label: "ABBRECHEN"; clicked => { root.cancel(); } }
+            Key { x: 960px; y: 290px; width: 156px; height: 62px; label: "OK"; clicked => { root.accept(); } }
+        }
+        if root.numeric: Rectangle {
+            x: (parent.width - 340px) / 2; y: 164px; width: 340px; height: 380px;
+            for d[n] in ["1", "2", "3", "4", "5", "6", "7", "8", "9"]: Key {
+                x: mod(n, 3) * 116px; y: floor(n / 3) * 78px; width: 108px; height: 70px; label: d;
+                clicked => { root.key(d); }
+            }
+            Key { x: 0px; y: 234px; width: 108px; height: 70px; label: "⌫"; clicked => { root.backspace(); } }
+            Key { x: 116px; y: 234px; width: 108px; height: 70px; label: "0"; clicked => { root.key("0"); } }
+            Key { x: 232px; y: 234px; width: 108px; height: 70px; label: "OK"; clicked => { root.accept(); } }
+            Key { x: 0px; y: 312px; width: 340px; height: 56px; label: "ABBRECHEN"; clicked => { root.cancel(); } }
+        }
+    }
+}

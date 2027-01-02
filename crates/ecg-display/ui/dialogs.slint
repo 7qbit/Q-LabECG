@@ -1,0 +1,48 @@
+import { Theme, Key } from "theme.slint";
+
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <length> box-width: 620px;
+    in property <length> box-height: 280px;
+    background: #000a;
+    TouchArea { }
+    Rectangle {
+        width: root.box-width; height: root.box-height; border-radius: 12px; background: Theme.card; border-width: 1px; border-color: Theme.edge;
+        Text { x: 32px; y: 24px; text: root.title; font-size: 26px; font-weight: 700; color: Theme.text; }
+        @children
+    }
+}
+
+export component ResultDialog inherits Dialog {
+    in property <string> text;
+    in property <bool> savable;
+    callback save;
+    callback discard;
+    title: "Aufnahme";
+    Text { x: 32px; y: 80px; width: root.box-width - 64px; wrap: word-wrap; font-size: 19px; color: Theme.text; text: root.text; }
+    Key { x: 32px; y: root.box-height - 76px; width: 200px; height: 54px; label: "VERWERFEN"; clicked => { root.discard(); } }
+    if root.savable: Key { x: root.box-width - 262px; y: root.box-height - 76px; width: 230px; height: 54px; label: "PDF SPEICHERN"; clicked => { root.save(); } }
+}
+
+export component SendDialog inherits Dialog {
+    in property <[string]> targets;
+    in property <string> status;
+    callback send(int);
+    callback close;
+    title: "Senden";
+    box-width: 820px;
+    box-height: 440px;
+    for summary[n] in root.targets: Key { x: 32px; y: 72px + n * 76px; width: root.box-width - 64px; height: 64px; label: "ZIEL " + (n + 1); value: summary; clicked => { root.send(n); } }
+    Text { x: 32px; y: 308px; width: root.box-width - 64px; wrap: word-wrap; font-size: 15px; color: Theme.text; text: root.status; }
+    Key { x: root.box-width - 212px; y: root.box-height - 70px; width: 180px; height: 50px; label: "SCHLIESSEN"; clicked => { root.close(); } }
+}
+
+export component DeleteDialog inherits Dialog {
+    callback remove;
+    callback keep;
+    title: "Aufnahme löschen?";
+    box-height: 220px;
+    Text { x: 32px; y: 80px; font-size: 18px; color: Theme.text; text: "Rohdaten und PDF werden vom Gerät entfernt."; }
+    Key { x: 32px; y: root.box-height - 76px; width: 200px; height: 54px; label: "ABBRECHEN"; clicked => { root.keep(); } }
+    Key { x: root.box-width - 232px; y: root.box-height - 76px; width: 200px; height: 54px; label: "LÖSCHEN"; face: Theme.danger; ink: white; clicked => { root.remove(); } }
+}

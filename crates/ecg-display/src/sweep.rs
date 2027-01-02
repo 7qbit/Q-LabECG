@@ -6,7 +6,7 @@ pub const TILES: usize = 19;
 pub const WIDTH: usize = TILE_W * TILES;
 /// Pixel je Millimeter "Papier".
 pub const PX_PER_MM: usize = 8;
-const GAP: usize = 24;
+pub const GAP: usize = 24;
 const HALF_WIDTH: f32 = 1.1;
 
 const fn rgb(r: u8, g: u8, b: u8) -> Rgba8Pixel {

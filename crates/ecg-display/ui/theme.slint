@@ -27,6 +27,7 @@ export global Activity {
 export component Key inherits Rectangle {
     in property <string> label;
     in property <string> value;
+    in property <length> value-size: 11px;
     /// eingerastet
     in property <bool> active;
     in property <brush> face: Theme.key;
@@ -68,7 +69,7 @@ export component Key inherits Rectangle {
                     Rectangle { width: root.lamp-size; height: root.lamp-size; border-radius: self.width / 2; background: root.lamp; }
                 }
             }
-            if root.value != "": Text { horizontal-alignment: center; text: root.value; font-family: "Arimo"; font-size: 11px; color: root.ink; opacity: 0.75; }
+            if root.value != "": Text { horizontal-alignment: center; text: root.value; font-family: "Arimo"; font-size: root.value-size; color: root.ink; opacity: 0.75; }
         }
     }
     touch := TouchArea { clicked => { Activity.touched(); root.clicked(); } }

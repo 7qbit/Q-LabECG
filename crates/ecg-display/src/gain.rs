@@ -33,6 +33,15 @@ impl AutoGain {
             .unwrap_or(GAINS[0])
     }
 
+    /// Für ganze Seiten: Ausschlag dauerhaft berücksichtigen, ohne Erholung.
+    pub fn limit(&mut self, deflection: f32, selected: u32) {
+        self.peaks[self.block] = self.peaks[self.block].max(deflection);
+        self.selected = selected;
+        self.current = Some(self.fitting(selected));
+        // Zählung nicht anstoßen: die Spitze bleibt für die ganze Seite gültig
+        self.samples = 0;
+    }
+
     /// Kleiner wird sofort, größer erst nach Sekunden ohne große Ausschläge.
     pub fn step(&mut self, deflection: f32, selected: u32) -> u32 {
         self.peaks[self.block] = self.peaks[self.block].max(deflection);

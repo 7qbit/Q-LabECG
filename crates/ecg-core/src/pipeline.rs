@@ -53,6 +53,10 @@ impl Signal {
         }
     }
 
+    pub fn set_patient(&mut self, patient: bool) {
+        self.contact.set_patient(patient);
+    }
+
     pub fn push(&mut self, pairs: &[(i16, i16)]) -> Output {
         self.pairs.extend_from_slice(pairs);
         let mut output = Output::default();

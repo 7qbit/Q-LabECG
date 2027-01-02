@@ -11,7 +11,7 @@ use slint::{Image, Model, VecModel};
 use crate::{
     gain::AutoGain,
     playout::Sample,
-    sweep::{Palette, Sweep, PX_PER_MM, WIDTH},
+    sweep::{Palette, Sweep, GAP, PX_PER_MM, WIDTH},
 };
 
 const FS: f32 = protocol::SAMPLE_RATE_HZ as f32;
@@ -106,9 +106,30 @@ impl Traces {
     /// Störungen (`None`) erscheinen als blaue Linie im Tempo der Kurve.
     pub fn push(&mut self, sample: Sample, mm_per_mv: u32, draw: bool) {
         let filtered = self.filter.step(sample);
-        if !draw {
-            return;
+        if draw {
+            self.plot(filtered, mm_per_mv);
         }
+    }
+
+    /// So viele Samples füllen die Breite einmal.
+    pub fn page_samples(&self) -> usize {
+        ((WIDTH - GAP) as f32 / self.columns_per_second * FS) as usize
+    }
+
+    /// Bereits gefilterte, gespeicherte Werte zeichnen (auf leerem Papier).
+    pub fn draw_page(&mut self, samples: &[Option<(f32, f32)>], mm_per_mv: u32) {
+        // Verstärkung vorab bestimmen, damit sie auf der ganzen Seite gleich ist
+        let pixels_per_mm = PX_PER_MM as f32 / COUNTS_PER_MV;
+        for &(i, ii) in samples.iter().flatten() {
+            let values = protocol::derive(i, ii);
+            for (gain, &lead) in self.gains.iter_mut().zip(&self.leads) {
+                gain.limit(values[lead].abs() * pixels_per_mm, mm_per_mv);
+            }
+        }
+        samples.iter().for_each(|&s| self.plot(s, mm_per_mv));
+    }
+
+    fn plot(&mut self, filtered: Option<(f32, f32)>, mm_per_mv: u32) {
         let Some((i, ii)) = filtered else {
             self.flat(1.0 / FS);
             return;

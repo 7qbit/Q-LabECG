@@ -1,4 +1,4 @@
-import { Theme, Key, Card } from "theme.slint";
+import { Theme, Key } from "theme.slint";
 
 export struct Row { label: string, value: string }
 
@@ -20,9 +20,44 @@ component Note inherits Text {
     x: 32px; width: 1084px; wrap: word-wrap; color: Theme.muted; font-size: 15px;
 }
 
-/// Seiten: 0 System, 1 Energie, 2 Zeit, 3 Netzwerk, 4 Profil, 5 Speicher, 6 Verlauf, 7 KI
+/// Seiten: 0 Verlauf, 1 Profil, 2 Speicher, 3 Netzwerk, 4 Energie, 5 Zeit, 6 System, 7 KI
 export component SetupPage inherits Rectangle {
     in property <int> page;
+    /// PIN nötig und noch nicht eingegeben
+    in property <bool> locked;
+    callback unlock;
+
+    // Verlauf
+    in property <[string]> entries;
+    in property <string> list-info;
+    callback open-entry(int);
+    callback list-previous;
+    callback list-next;
+    // Profil
+    in property <string> name;
+    in property <string> birthday;
+    in property <bool> has-pin;
+    callback edit-name;
+    callback edit-birthday;
+    callback set-pin;
+    callback clear-pin;
+    // Speicher
+    in property <string> local-path;
+    in property <string> keep;
+    in property <string> used;
+    in property <[string]> targets;
+    in property <int> target: -1;
+    in property <[Row]> fields;
+    in property <bool> target-web;
+    in property <string> target-status;
+    callback next-keep;
+    callback edit-target(int);
+    callback edit-field(int);
+    callback toggle-kind;
+    callback test-target;
+    callback clear-target;
+    callback close-target;
+    // Netzwerk, Energie, Zeit, System
     in property <[Row]> network;
     in property <[Row]> hardware;
     in property <[Row]> software;
@@ -42,15 +77,53 @@ export component SetupPage inherits Rectangle {
     border-color: Theme.edge;
     border-radius: 12px;
 
-    if root.page == 0: Rectangle {
-        Title { text: "System"; }
-        Text { x: 32px; y: 72px; text: "Hardware"; color: Theme.text; font-size: 18px; font-weight: 700; }
-        Rows { x: 32px; y: 104px; width: 520px; height: 300px; rows: root.hardware; }
-        Text { x: 596px; y: 72px; text: "Software"; color: Theme.text; font-size: 18px; font-weight: 700; }
-        Rows { x: 596px; y: 104px; width: 520px; height: 300px; rows: root.software; }
-        Note { y: parent.height - 70px; text: "Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment."; }
+    if root.locked && root.page < 3: Rectangle {
+        Title { text: "Gesperrt"; }
+        Note { y: 80px; text: "Verlauf, Profil und Speicher sind durch eine PIN geschützt."; }
+        Key { x: 32px; y: 130px; width: 240px; height: 70px; label: "PIN EINGEBEN"; clicked => { root.unlock(); } }
     }
-    if root.page == 1: Rectangle {
+
+    if root.page == 0 && !root.locked: Rectangle {
+        Title { text: "Verlauf"; }
+        Note { y: 72px; text: root.list-info; }
+        for entry[n] in root.entries: Key { x: 32px; y: 104px + n * 76px; width: 1084px; height: 66px; label: entry; clicked => { root.open-entry(n); } }
+        Key { x: 32px; y: 600px; width: 200px; height: 62px; label: "◀ NEUER"; clicked => { root.list-previous(); } }
+        Key { x: 916px; y: 600px; width: 200px; height: 62px; label: "ÄLTER ▶"; clicked => { root.list-next(); } }
+    }
+    if root.page == 1 && !root.locked: Rectangle {
+        Title { text: "Profil"; }
+        Note { y: 72px; text: "Ein Profil. Name und Geburtsdatum stehen im PDF."; }
+        Key { x: 32px; y: 112px; width: 540px; height: 80px; label: "NAME"; value: root.name == "" ? "antippen" : root.name; clicked => { root.edit-name(); } }
+        Key { x: 592px; y: 112px; width: 524px; height: 80px; label: "GEBURTSDATUM"; value: root.birthday == "" ? "antippen (TT.MM.JJJJ)" : root.birthday; clicked => { root.edit-birthday(); } }
+        Text { x: 32px; y: 236px; text: "PIN (freiwillig)"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Note { y: 268px; text: "Sperrt Verlauf, Profil und Speicher am Bildschirm. Die Daten auf der SD-Karte bleiben unverschlüsselt."; }
+        Key { x: 32px; y: 308px; width: 260px; height: 70px; label: root.has-pin ? "PIN ÄNDERN" : "PIN SETZEN"; clicked => { root.set-pin(); } }
+        if root.has-pin: Key { x: 312px; y: 308px; width: 260px; height: 70px; label: "PIN ENTFERNEN"; clicked => { root.clear-pin(); } }
+    }
+    if root.page == 2 && !root.locked && root.target < 0: Rectangle {
+        Title { text: "Speicher"; }
+        Note { y: 72px; text: "Lokal (Standard): " + root.local-path; }
+        Note { y: 96px; text: root.used; }
+        Key { x: 32px; y: 128px; width: 360px; height: 70px; label: "HÖCHSTZAHL AUFNAHMEN"; value: root.keep; clicked => { root.next-keep(); } }
+        Text { x: 32px; y: 244px; text: "Netzwerkziele"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Note { y: 276px; text: "Aus dem Verlauf mit SENDEN. SMB für Windows, NAS und Mac (Dateifreigabe), sonst WebDAV (https) oder FTPS."; }
+        for summary[n] in root.targets: Key { x: 32px; y: 320px + n * 84px; width: 1084px; height: 72px; label: "ZIEL " + (n + 1); value: summary; clicked => { root.edit-target(n); } }
+    }
+    if root.page == 2 && !root.locked && root.target >= 0: Rectangle {
+        Title { text: "Ziel " + (root.target + 1); }
+        Key { x: 32px; y: 76px; width: 360px; height: 62px; label: "ART"; value: root.target-web ? "WebDAV / FTPS" : "SMB (Windows, NAS, Mac)"; clicked => { root.toggle-kind(); } }
+        for field[n] in root.fields: Key { x: 32px; y: 152px + n * 68px; width: 1084px; height: 58px; label: field.label; value: field.value; clicked => { root.edit-field(n); } }
+        Text { x: 32px; y: 510px; width: 1084px; wrap: word-wrap; text: root.target-status; color: Theme.text; font-size: 15px; }
+        Key { x: 32px; y: 600px; width: 260px; height: 62px; label: "TESTDATEI SENDEN"; clicked => { root.test-target(); } }
+        Key { x: 312px; y: 600px; width: 200px; height: 62px; label: "ZIEL LÖSCHEN"; clicked => { root.clear-target(); } }
+        Key { x: 916px; y: 600px; width: 200px; height: 62px; label: "FERTIG"; clicked => { root.close-target(); } }
+    }
+    if root.page == 3: Rectangle {
+        Title { text: "Netzwerk und Web"; }
+        Rows { x: 32px; y: 80px; width: 700px; height: 200px; rows: root.network; }
+        Note { y: 300px; text: "Die Web-Verwaltung mit Anmeldung kommt in Etappe 2. Im Web gibt es keine Live-Anzeige."; }
+    }
+    if root.page == 4: Rectangle {
         Title { text: "Energie"; }
         Note { y: 72px; text: "Gilt, solange niemand tippt und nicht gemessen wird. Antippen zum Ändern."; }
         Key { x: 32px; y: 124px; width: 300px; height: 88px; label: "DISPLAY AUS"; value: root.display-off; clicked => { root.next-display-off(); } }
@@ -60,7 +133,7 @@ export component SetupPage inherits Rectangle {
         Note { y: 284px; text: "Standby: Zusätzlich wird nicht mehr nach der Kardia gesucht. Nur Berühren weckt."; }
         Note { y: 320px; text: "Ausschalten: Das Gerät fährt herunter. Zum Einschalten muss der Strom kurz getrennt werden."; }
     }
-    if root.page == 2: Rectangle {
+    if root.page == 5: Rectangle {
         Title { text: "Zeit"; }
         Note { y: 72px; text: root.synced ? "Die Uhr ist mit dem Netz abgeglichen." : "Die Uhr ist noch nicht mit dem Netz abgeglichen und kann falsch gehen."; }
         for name[n] in root.zones: Key {
@@ -69,25 +142,16 @@ export component SetupPage inherits Rectangle {
             clicked => { root.select-zone(n); }
         }
     }
-    if root.page == 3: Rectangle {
-        Title { text: "Netzwerk und Web"; }
-        Rows { x: 32px; y: 80px; width: 700px; height: 200px; rows: root.network; }
-        Note { y: 300px; text: "Die Web-Verwaltung mit Anmeldung kommt in Etappe 2. Im Web gibt es keine Live-Anzeige."; }
-    }
-    if root.page == 4: Rectangle {
-        Title { text: "Profil"; }
-        Note { y: 80px; text: "Folgt mit dem PDF: ein Profil (Name, Geburtsdatum), Eingabe über die Bildschirmtastatur, auf Wunsch durch eine PIN geschützt."; }
-    }
-    if root.page == 5: Rectangle {
-        Title { text: "Speicher"; }
-        Note { y: 80px; text: "Folgt mit der Aufnahme: Aufnahmen bleiben auf dem Gerät, mit einstellbarer Höchstzahl."; }
-    }
     if root.page == 6: Rectangle {
-        Title { text: "Verlauf"; }
-        Note { y: 80px; text: "Folgt mit der Aufnahme: gespeicherte Aufnahmen seitenweise blättern, auf Wunsch durch eine PIN geschützt."; }
+        Title { text: "System"; }
+        Text { x: 32px; y: 72px; text: "Hardware"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Rows { x: 32px; y: 104px; width: 520px; height: 300px; rows: root.hardware; }
+        Text { x: 596px; y: 72px; text: "Software"; color: Theme.text; font-size: 18px; font-weight: 700; }
+        Rows { x: 596px; y: 104px; width: 520px; height: 300px; rows: root.software; }
+        Note { y: parent.height - 70px; text: "Keine validierte klinische Software, kein Medizinprodukt. Nicht für medizinische Diagnosen geeignet. Rein technisches Experiment."; }
     }
     if root.page == 7: Rectangle {
         Title { text: "KI-Bewertung"; }
-        Note { y: 80px; text: "Wird in der Web-Verwaltung eingerichtet (Etappe 3). Auf dem Gerät und im PDF gibt es bis dahin keine Bewertung."; }
+        Note { y: 80px; text: "Kommt frühestens in Etappe 3 und wird in der Web-Verwaltung eingerichtet. Auf dem Gerät und im PDF gibt es keine Bewertung."; }
     }
 }

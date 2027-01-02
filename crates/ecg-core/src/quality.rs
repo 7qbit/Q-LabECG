@@ -4,6 +4,9 @@
 const GRACE_S: u32 = 12;
 /// So viele unbrauchbare Sekunden in Folge gelten als Signalverlust.
 const BAD_LIMIT_S: u32 = 5;
+/// Während einer Aufnahme: mehr Anlauf und mehr Geduld.
+const PATIENT_GRACE_S: u32 = 30;
+const PATIENT_BAD_LIMIT_S: u32 = 10;
 const RAIL: u16 = 30_000;
 const FLAT_RAW: i32 = 40;
 const WILD_FILTERED: f32 = 15_000.0;
@@ -18,11 +21,16 @@ pub struct ContactMonitor {
     raw: Option<(i16, i16)>,
     filtered: Option<(f32, f32)>,
     since_beat: u32,
+    patient: bool,
 }
 
 impl ContactMonitor {
     pub fn new(fs: u32) -> Self {
         Self { fs, ..Self::default() }
+    }
+
+    pub fn set_patient(&mut self, patient: bool) {
+        self.patient = patient;
     }
 
     /// Ein Sample der überwachten Ableitung. `true`, sobald das Signal verloren ist.
@@ -43,8 +51,10 @@ impl ContactMonitor {
         self.n = 0;
         self.railed = 0;
         self.seconds += 1;
-        self.bad_seconds = if bad && self.seconds > GRACE_S { self.bad_seconds + 1 } else { 0 };
-        self.bad_seconds >= BAD_LIMIT_S
+        let (grace, limit) =
+            if self.patient { (PATIENT_GRACE_S, PATIENT_BAD_LIMIT_S) } else { (GRACE_S, BAD_LIMIT_S) };
+        self.bad_seconds = if bad && self.seconds > grace { self.bad_seconds + 1 } else { 0 };
+        self.bad_seconds >= limit
     }
 }
 

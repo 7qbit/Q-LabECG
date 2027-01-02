@@ -108,6 +108,30 @@ impl Monitor {
     }
 }
 
+/// Für gespeicherte Aufnahmen: vorwärts und rückwärts gefiltert, daher ohne Phasenverschiebung.
+/// Jeder zusammenhängende Abschnitt für sich.
+pub fn offline(samples: &[Option<(i16, i16)>]) -> Vec<Option<(f32, f32)>> {
+    let fs = crate::protocol::SAMPLE_RATE_HZ as f32;
+    let both_ways = |mut values: Vec<f32>| {
+        for _ in 0..2 {
+            let mut filter = Monitor::new(fs);
+            values.iter_mut().for_each(|v| *v = filter.step(*v));
+            values.reverse();
+        }
+        values
+    };
+    let mut out = vec![None; samples.len()];
+    let mut start = 0;
+    for run in samples.split(Option::is_none) {
+        let lead = |pick: fn((i16, i16)) -> i16| both_ways(run.iter().flatten().map(|&s| f32::from(pick(s))).collect());
+        for (n, (i, ii)) in lead(|s| s.0).into_iter().zip(lead(|s| s.1)).enumerate() {
+            out[start + n] = Some((i, ii));
+        }
+        start += run.len() + 1;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +142,14 @@ mod tests {
             .map(|n| filter.step((TAU * hz * n as f32 / 300.0).sin()))
             .skip(1500)
             .fold(0.0, |m, v| m.max(v.abs()))
+    }
+
+    #[test]
+    fn offline_keeps_gaps_and_alignment() {
+        let samples: Vec<_> = (0..900).map(|n| (n != 300 && n != 899).then_some((500, -500))).collect();
+        let out = offline(&samples);
+        assert!(out.iter().zip(&samples).all(|(o, s)| o.is_some() == s.is_some()));
+        assert!(out.iter().flatten().all(|v| v.0.abs() < 1.0));
     }
 
     #[test]

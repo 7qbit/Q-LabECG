@@ -6,7 +6,7 @@
 >
 > ❗ **Not a validated clinical product, not a medical device. Not suitable for medical diagnosis. Technical experiment only.**
 
-Ein EKG-Gerät zum Anfassen aus **KardiaMobile 6L**, **Raspberry Pi Zero 2 W** und einem 8-Zoll-Touchscreen: Live-Anzeige mit 6 Ableitungen, ohne Desktop, startet von selbst.
+Ein EKG-Gerät zum Anfassen aus **KardiaMobile 6L**, **Raspberry Pi Zero 2 W** und einem 8-Zoll-Touchscreen: Live-Anzeige mit 6 Ableitungen, Aufnahme als PDF, Verlauf und Versand ins Netzwerk. Ohne Desktop, startet von selbst.
 
 ![Live-Anzeige](docs/screenshots/live-dunkel.png)
 
@@ -37,7 +37,7 @@ Mit dem Raspberry Pi Imager **Raspberry Pi OS Lite (64-bit)** (Debian trixie) au
 ### 2. Pakete auf dem Pi
 
     sudo apt update
-    sudo apt install -y bluez libasound2 libinput10 libxkbcommon0 libudev1 libfontconfig1 libdbus-1-3
+    sudo apt install -y bluez libasound2 libinput10 libxkbcommon0 libudev1 libfontconfig1 libdbus-1-3 curl
 
 ### 3. Bauen (auf einem Rechner mit Docker, arm64)
 
@@ -99,13 +99,37 @@ Handy-App beenden, obere Elektroden berührt halten:
 | **TEMPO** | 25, 30 oder 35 mm/s |
 | **GLÄTTEN** | Ruhige Darstellung mit gerader Grundlinie (nur zur Ansicht, 0,56 s Verzögerung) |
 | **PAUSE** | Kurve anhalten |
-| **DAUER** | Aufnahmedauer wählen (Aufnahme noch in Arbeit) |
+| **DAUER** | Nur Live oder Aufnahme von 15 s bis 10 min |
 | **TON** | Ton je Herzschlag, Standard aus |
 | **HELL / DUNKEL** | Farbschema |
-| **SETUP** | System, Energie, Zeit, Netzwerk |
+| **SETUP** | Verlauf, Profil, Speicher, Netzwerk, Energie, Zeit, System |
 | **AUS** | Herunterfahren. Zum Einschalten Strom kurz trennen |
 
 Antippen einer Kurve zeigt sie groß. Eine **blaue Linie** heißt: gestört oder kein Kontakt, dort wird nichts berechnet. Bleibt das Signal weg, trennt das Gerät die Verbindung, das schont die Knopfzelle der Kardia.
+
+### Aufnahme und PDF
+
+1. Mit **DAUER** eine Zeit wählen, dann messen.
+2. Die Aufnahme beginnt, sobald der Puls erkannt ist (spätestens nach 15 s sauberem Signal). Störungen bleiben als Lücke sichtbar, die Zeit läuft weiter.
+3. Nach 10 s ohne brauchbares Signal bricht sie ab. Ab 5 s lässt sich der Teil trotzdem speichern.
+4. **PDF SPEICHERN** oder **VERWERFEN**. Das PDF ist A4 quer mit 25 mm/s und 10 mm/mV (Skala unkalibriert), 10 s je Seite, mit Name und Geburtsdatum aus dem Profil und **ohne Bewertung**.
+
+### Verlauf und Versand
+
+**SETUP → VERLAUF** listet die Aufnahmen seitenweise. Antippen zeigt die Kurven, dort gibt es **SENDEN** und **LÖSCHEN**. Gespeichert wird lokal unter `/var/lib/ecg-display/recordings`, bis zur eingestellten Höchstzahl (20 bis 200). Ist der Speicher voll, sagt das Gerät vor dem Speichern, dass die älteste Aufnahme gelöscht wird.
+
+Bis zu drei Netzwerkziele unter **SETUP → SPEICHER**:
+
+| Art | Für | Eintragen |
+|---|---|---|
+| SMB 2/3 | Windows, NAS, Mac mit aktivierter Dateifreigabe | Server, Freigabe, Ordner, Benutzer, Passwort |
+| WebDAV / FTPS | NAS oder Cloud mit `https://` oder `ftps://` | Adresse des Ordners, Benutzer, Passwort |
+
+SMB ist in die Anwendung eingebaut, es muss nichts eingehängt oder nachinstalliert werden. Das alte Apple-Protokoll AFP wird nicht unterstützt, ein Mac gibt Ordner heute per SMB frei. **TESTDATEI SENDEN** prüft ein Ziel.
+
+### Datenschutz
+
+Aufnahmen, Profil und Zugangsdaten liegen **unverschlüsselt** auf der SD-Karte, lesbar nur für den Dienstbenutzer und Administratoren. Die Passwörter der Netzwerkziele stehen im Klartext, weil das Gerät sie zum Anmelden braucht: dafür am besten ein eigenes Konto nur für diesen Ordner anlegen. Die freiwillige PIN sperrt Verlauf, Profil und Speicher am Bildschirm, mehr nicht.
 
 ## 🖼 Screenshots
 
@@ -118,6 +142,26 @@ Alle Bilder zeigen ein **künstliches Testsignal**, keine echte Messung.
 | 1 Kanal | Kein Signal |
 |---|---|
 | ![1 Kanal](docs/screenshots/live-1kanal.png) | ![Signal verloren](docs/screenshots/signal-verloren.png) |
+
+| Aufnahme läuft | Aufnahme fertig |
+|---|---|
+| ![Aufnahme](docs/screenshots/aufnahme-laeuft.png) | ![Speichern](docs/screenshots/aufnahme-fertig.png) |
+
+| Verlauf | Gespeicherte Aufnahme |
+|---|---|
+| ![Verlauf](docs/screenshots/verlauf.png) | ![Ansicht](docs/screenshots/ansicht.png) |
+
+| Profil | Speicher |
+|---|---|
+| ![Profil](docs/screenshots/setup-profil.png) | ![Speicher](docs/screenshots/setup-speicher.png) |
+
+| Netzwerkziel | Bildschirmtastatur |
+|---|---|
+| ![Ziel](docs/screenshots/setup-ziel.png) | ![Tastatur](docs/screenshots/tastatur.png) |
+
+So sieht eine Seite des PDF aus (Testsignal, Beispielprofil):
+
+![PDF](docs/screenshots/pdf.png)
 
 | Dauer wählen | Setup: Energie | Setup: Zeit |
 |---|---|---|
@@ -142,14 +186,14 @@ Rust-Workspace: `ecg-core` (Protokoll, Filter, Auswertung), `ecgd` (Bluetooth-Di
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | 1 Gerät | Live-Anzeige, Setup, Energie | läuft |
-| 1 Gerät | Aufnahme, Verlauf, Profil, PDF, Speichern auf Netzlaufwerke | in Arbeit |
+| 1 Gerät | Aufnahme, Verlauf, Profil, PIN, PDF, Versand auf Netzlaufwerke | neu in 0.2.0, an echter Hardware noch zu prüfen |
 | 2 Web | Verwaltung im Browser mit lokaler Anmeldung, keine Live-Anzeige | geplant |
 | 3 KI | Anbindung eines eigenen KI-Anbieters zur Einschätzung, Notwendigkeit wird noch geprüft | offen |
 | später | Installationsskript, das nicht benötigte Dienste entfernt | offen |
 
 ## 🏷 Releases
 
-Tags nur mit `./tag-release.sh v0.1.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an. Nach `git push origin v0.1.0` erstellt GitHub Actions das Release, und der Stand wird nach Codeberg gespiegelt.
+Tags nur mit `./tag-release.sh v0.2.0 "Beschreibung"` anlegen: Das Skript hängt den Hinweis an jede Tag-Nachricht an. Nach `git push origin v0.2.0` erstellt GitHub Actions das Release, und der Stand wird nach Codeberg gespiegelt.
 
 ## 📄 Lizenz und Quellen
 

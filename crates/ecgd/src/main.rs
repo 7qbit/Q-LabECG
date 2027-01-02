@@ -30,6 +30,7 @@ struct Control {
     run: bool,
     single_lead: bool,
     power_off: bool,
+    patient: bool,
 }
 
 /// Ausgang zu allen Clients; der letzte Status wird neuen Clients nachgereicht.
@@ -57,6 +58,7 @@ impl Hub {
                 Command::Start => c.run = true,
                 Command::Stop => c.run = false,
                 Command::SingleLead(single) => c.single_lead = single,
+                Command::Patient(patient) => c.patient = patient,
                 Command::PowerOff => {
                     c.run = false;
                     c.power_off = true;
@@ -72,7 +74,7 @@ async fn main() -> Result<()> {
     let hub = Hub {
         events: broadcast::channel(256).0,
         status: Arc::new(Mutex::new(Message::Searching)),
-        control: watch::Sender::new(Control { run: true, single_lead: false, power_off: false }),
+        control: watch::Sender::new(Control { run: true, single_lead: false, power_off: false, patient: false }),
     };
     serve(hub.clone()).await?;
     let adapter = bluer::Session::new().await?.default_adapter().await?;
@@ -257,6 +259,7 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
             single = !single;
             signal = Signal::new(single);
         }
+        signal.set_patient(control.borrow().patient);
         let output = signal.push(&pairs);
         output.messages.into_iter().for_each(|m| hub.send(m));
         // Beginn jeder Störung mit Kennzahlen, zum Nachstellen der Schwellen
