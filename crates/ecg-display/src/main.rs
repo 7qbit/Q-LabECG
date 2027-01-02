@@ -684,6 +684,8 @@ fn main() -> Result<(), slint::PlatformError> {
     if scale_factor != 1.0 {
         eprintln!("Bildschirm {}x{}, Skalierung {scale_factor}", size.width, size.height);
         ui.window().dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        // ohne passende logische Größe zeichnet der Renderer über den Puffer hinaus
+        ui.window().dispatch_event(WindowEvent::Resized { size: size.to_logical(scale_factor) });
     }
     slint::run_event_loop()
 }

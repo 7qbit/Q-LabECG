@@ -49,7 +49,7 @@ Entschieden (2027-01-02): **keine Web-Verwaltung und keine KI-Anbindung.** Wer e
 - Nach dem Start wartet `ecgd` auf "Live".
 - "Display aus" zeichnet nur schwarz: `FBIOBLANK` steht im Verdacht, den Touch-Controller aufzuhängen (2027-01-02, nur Strom aus half, Ursache nicht belegt). Nicht wieder einbauen ohne Test.
 - Protokoll dauerhaft und begrenzt (`deploy/zz-qlabecg-journal.conf`); keine Meldungen in Schleifen.
-- Tastatur (`input.rs`), Maus (Slint) und Skalierung (`scale.rs`) nicht mit echten Geräten geprüft.
+- Tastatur (`input.rs`) und Maus nur mit virtuellen Geräten (uinput) geprüft. Skalierung (`scale.rs`) mit 1024x600 und 1920x1080 am Pi geprüft; braucht `ScaleFactorChanged` **und** `Resized`, sonst Absturz.
 - Noch nicht an echter Hardware/Gegenstelle geprüft: Aufnahme mit der Kardia, Bedienung per Finger, echtes NAS/Mac, WebDAV/FTPS.
 - Lizenz AGPL-3.0. Releases: `./tag-release.sh`, dann Tag pushen (Workflow legt das Release an). Codeberg-Spiegel per `.github/workflows/mirror.yml`, nie mit `--force`.
 - Ton standardmäßig aus; Anzeige braucht mit Testsignal ~44 % eines Kerns.

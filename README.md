@@ -125,7 +125,7 @@ Eine angeschlossene Maus funktioniert wie der Finger, eine Tastatur schreibt in 
 | Esc | Fenster schließen, zurück |
 | Enter | Eingabe übernehmen |
 
-Die Oberfläche ist für 1280x800 gezeichnet. Bei anderer Auflösung wird sie proportional skaliert, der Rest bleibt als Rand. Hat der Pi nur einen USB-Anschluss (Zero 2 W), braucht es für Maus und Tastatur neben dem Touch einen USB-Hub. Maus und Tastatur sind noch nicht mit echten Geräten geprüft.
+Die Oberfläche ist für 1280x800 gezeichnet. Bei anderer Auflösung wird sie proportional skaliert, der Rest bleibt als Rand. Geprüft am Pi mit 1024x600 und 1920x1080: Unter 1280x800 verschwinden die feinen Rasterlinien, darüber braucht die Anzeige mehr Rechenzeit. Hat der Pi nur einen USB-Anschluss (Zero 2 W), braucht es für Maus und Tastatur neben dem Touch einen USB-Hub. Maus und Tastatur sind noch nicht mit echten Geräten geprüft.
 
 ### Aufnahme und PDF
 
