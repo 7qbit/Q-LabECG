@@ -35,6 +35,30 @@ impl Biquad {
     }
 }
 
+/// Durchlass für die QRS-Zacke (8 bis 18 Hz): dämpft T-Welle, Grundlinie und Muskelzittern.
+pub struct QrsBand {
+    stages: [Biquad; 2],
+    primed: bool,
+}
+
+impl QrsBand {
+    pub fn new(fs: f32) -> Self {
+        let stages = [
+            Biquad::new(fs, 8.0, FRAC_1_SQRT_2, |c| [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0]),
+            Biquad::new(fs, 18.0, FRAC_1_SQRT_2, |c| [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]),
+        ];
+        Self { stages, primed: false }
+    }
+
+    pub fn step(&mut self, x: f32) -> f32 {
+        if !self.primed {
+            self.primed = true;
+            self.stages.iter_mut().fold(x, |v, f| f.prime(v));
+        }
+        self.stages.iter_mut().fold(x, |v, f| f.step(v))
+    }
+}
+
 /// Nur die 50-Hz-Kerbe; die Differenz zum Eingang ist das Netzbrummen.
 pub struct Notch {
     stage: Biquad,
@@ -55,26 +79,21 @@ impl Notch {
     }
 }
 
-/// 0,5 Hz Hochpass, 50 Hz Kerbe, Tiefpass (40 Hz, "glatt" 25 Hz).
+/// 0,5 Hz Hochpass, 50 Hz Kerbe, 40 Hz Tiefpass.
 #[derive(Clone)]
 pub struct Monitor {
     stages: [Biquad; 3],
     primed: bool,
 }
 
-pub const LOWPASS_HZ: f32 = 40.0;
-pub const SMOOTH_LOWPASS_HZ: f32 = 25.0;
+const LOWPASS_HZ: f32 = 40.0;
 
 impl Monitor {
     pub fn new(fs: f32) -> Self {
-        Self::with_lowpass(fs, LOWPASS_HZ)
-    }
-
-    pub fn with_lowpass(fs: f32, lowpass_hz: f32) -> Self {
         let stages = [
             Biquad::new(fs, 0.5, FRAC_1_SQRT_2, |c| [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0]),
             Biquad::new(fs, 50.0, 30.0, |c| [1.0, -2.0 * c, 1.0]),
-            Biquad::new(fs, lowpass_hz, FRAC_1_SQRT_2, |c| [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]),
+            Biquad::new(fs, LOWPASS_HZ, FRAC_1_SQRT_2, |c| [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]),
         ];
         Self { stages, primed: false }
     }

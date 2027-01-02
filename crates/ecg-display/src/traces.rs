@@ -1,17 +1,19 @@
 //! Bereitet Samples auf und verteilt sie auf die sichtbaren Ableitungen.
 use ecg_core::{
-    filter::{Monitor, LOWPASS_HZ, SMOOTH_LOWPASS_HZ},
+    enhance::{self, Enhancer},
+    filter::Monitor,
     protocol,
 };
 use std::rc::Rc;
 
 use slint::{Image, Model, VecModel};
 
-use crate::sweep::{Palette, Sweep, PX_PER_MM, WIDTH};
+use crate::{
+    playout::Sample,
+    sweep::{Palette, Sweep, PX_PER_MM, WIDTH},
+};
 
 const FS: f32 = protocol::SAMPLE_RATE_HZ as f32;
-const MM_PER_SECOND: f32 = 25.0;
-const COLUMNS_PER_SAMPLE: f32 = MM_PER_SECOND * PX_PER_MM as f32 / FS;
 /// Vorläufig, nicht kalibriert.
 const COUNTS_PER_MV: f32 = 6553.6;
 const AREA_HEIGHT: usize = 696;
@@ -21,14 +23,39 @@ pub fn lane_height(lanes: usize) -> usize {
     (AREA_HEIGHT - (lanes - 1) * LANE_GAP) / lanes
 }
 
-fn filters(lowpass_hz: f32) -> [Monitor; 2] {
-    [(); 2].map(|_| Monitor::with_lowpass(FS, lowpass_hz))
+enum Filter {
+    /// "Glätten": verzögert, dafür gerade Grundlinie und ruhige Kurve.
+    Smooth([Enhancer; 2]),
+    Monitor([Monitor; 2]),
+}
+
+impl Filter {
+    fn new(smooth: bool) -> Self {
+        if smooth {
+            Self::Smooth(Default::default())
+        } else {
+            Self::Monitor([(); 2].map(|_| Monitor::new(FS)))
+        }
+    }
+
+    fn step(&mut self, sample: Sample) -> Option<(f32, f32)> {
+        match self {
+            Self::Smooth(leads) => {
+                let i = leads[0].step(sample.map(|s| f32::from(s.0)));
+                let ii = leads[1].step(sample.map(|s| f32::from(s.1)));
+                i.zip(ii)
+            }
+            Self::Monitor(leads) => sample.map(|(i, ii)| (leads[0].step(f32::from(i)), leads[1].step(f32::from(ii)))),
+        }
+    }
 }
 
 pub struct Traces {
     palette: Palette,
-    lowpass_hz: f32,
-    filters: [Monitor; 2],
+    smooth: bool,
+    /// Pixelspalten je Sekunde (Vorschub).
+    columns_per_second: f32,
+    filter: Filter,
     /// Indizes der sichtbaren Ableitungen.
     leads: Vec<usize>,
     sweeps: Vec<Sweep>,
@@ -38,13 +65,13 @@ pub struct Traces {
 }
 
 impl Traces {
-    pub fn new(leads: Vec<usize>, palette: Palette, smooth: bool) -> Self {
-        let lowpass_hz = if smooth { SMOOTH_LOWPASS_HZ } else { LOWPASS_HZ };
+    pub fn new(leads: Vec<usize>, palette: Palette, smooth: bool, mm_per_second: u32) -> Self {
         let height = lane_height(leads.len());
         Self {
             palette,
-            lowpass_hz,
-            filters: filters(lowpass_hz),
+            smooth,
+            columns_per_second: (mm_per_second as usize * PX_PER_MM) as f32,
+            filter: Filter::new(smooth),
             sweeps: leads.iter().map(|_| Sweep::new(height, palette)).collect(),
             range: vec![(f32::MAX, f32::MIN); leads.len()],
             leads,
@@ -54,27 +81,42 @@ impl Traces {
     }
 
     pub fn reset_filters(&mut self) {
-        self.filters = filters(self.lowpass_hz);
+        self.filter = Filter::new(self.smooth);
+    }
+
+    /// Alte und neue Zeitachse nicht mischen: Papier leeren.
+    pub fn set_speed(&mut self, mm_per_second: u32) {
+        self.columns_per_second = (mm_per_second as usize * PX_PER_MM) as f32;
+        self.blank();
     }
 
     pub fn set_smooth(&mut self, smooth: bool) {
-        self.lowpass_hz = if smooth { SMOOTH_LOWPASS_HZ } else { LOWPASS_HZ };
+        self.smooth = smooth;
         self.reset_filters();
     }
 
-    pub fn push(&mut self, (i, ii): (i16, i16), mm_per_mv: f32, draw: bool) {
-        let i = self.filters[0].step(f32::from(i));
-        let ii = self.filters[1].step(f32::from(ii));
+    /// Verzögerung durch den Filter in Sekunden.
+    pub fn delay(&self) -> f32 {
+        if self.smooth { enhance::DELAY as f32 / FS } else { 0.0 }
+    }
+
+    /// Störungen (`None`) erscheinen als blaue Linie im Tempo der Kurve.
+    pub fn push(&mut self, sample: Sample, mm_per_mv: f32, draw: bool) {
+        let filtered = self.filter.step(sample);
         if !draw {
             return;
         }
+        let Some((i, ii)) = filtered else {
+            self.flat(1.0 / FS);
+            return;
+        };
         let values = protocol::derive(i, ii);
         let scale = mm_per_mv * PX_PER_MM as f32 / COUNTS_PER_MV;
         for (range, &lead) in self.range.iter_mut().zip(&self.leads) {
             let y = values[lead] * scale;
             *range = (range.0.min(y), range.1.max(y));
         }
-        self.phase += COLUMNS_PER_SAMPLE;
+        self.phase += self.columns_per_second / FS;
         while self.phase >= 1.0 {
             self.phase -= 1.0;
             for (sweep, range) in self.sweeps.iter_mut().zip(&mut self.range) {
@@ -103,14 +145,9 @@ impl Traces {
         self.sweeps.iter().map(Sweep::head)
     }
 
-    /// Ein gestörtes Sample: blaue Linie im Tempo der Kurve.
-    pub fn gap(&mut self) {
-        self.flat(1.0 / FS);
-    }
-
     /// Blaue Nulllinie für die Zeit ohne Daten.
     pub fn flat(&mut self, seconds: f32) {
-        self.flat_phase += seconds * MM_PER_SECOND * PX_PER_MM as f32;
+        self.flat_phase += seconds * self.columns_per_second;
         while self.flat_phase >= 1.0 {
             self.flat_phase -= 1.0;
             self.sweeps.iter_mut().for_each(|s| s.push(0.0, 0.0, s.palette.no_signal));

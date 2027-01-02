@@ -6,16 +6,14 @@ use std::{
     time::Duration,
 };
 
-mod signal;
-
 use anyhow::{bail, Context, Result};
 use bluer::{gatt::remote::Characteristic, Adapter, AdapterEvent, Device, Uuid};
 use ecg_core::{
     live::{Command, Message},
+    pipeline::Signal,
     protocol,
 };
 use futures::{pin_mut, StreamExt};
-use crate::signal::Signal;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::UnixListener,
@@ -25,6 +23,8 @@ use tokio::{
 };
 
 const SILENCE: Duration = Duration::from_secs(5);
+/// Alle so viele Pakete Kennzahlen ins Journal (etwa 5 s).
+const LOG_EVERY: u32 = 140;
 
 /// Wunsch der Anzeige.
 #[derive(Clone, Copy, PartialEq)]
@@ -252,13 +252,20 @@ async fn stream(device: &Device, name: &str, hub: &Hub) -> Result<()> {
     let control = hub.control.subscribe();
     let mut single = control.borrow().single_lead;
     let mut signal = Signal::new(single);
+    let mut packet_count = 0u32;
     while let Ok(Some(payload)) = timeout(SILENCE, packets.next()).await {
         let Some(pairs) = protocol::decode(&payload) else { continue };
         if control.borrow().single_lead != single {
             single = !single;
             signal = Signal::new(single);
         }
-        if signal.push(&pairs, hub) {
+        let output = signal.push(&pairs);
+        output.messages.into_iter().for_each(|m| hub.send(m));
+        packet_count += 1;
+        if packet_count % LOG_EVERY == 0 {
+            eprintln!("Signal offen={} I={:?} II={:?}", output.open, output.stats[0], output.stats[1]);
+        }
+        if output.lost {
             break;
         }
     }

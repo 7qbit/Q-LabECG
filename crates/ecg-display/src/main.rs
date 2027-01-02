@@ -25,14 +25,12 @@ use ecg_core::{
 use slint::{Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use playout::Playout;
 use sound::Sound;
-use settings::Settings;
+use settings::{Settings, GAINS, SPEEDS};
 use sweep::{Palette, DARK, LIGHT};
 use traces::{lane_height, Traces, LANE_GAP};
 
 slint::include_modules!();
 
-/// mm je mV, wie auf EKG-Papier.
-const GAINS: [f32; 4] = [10.0, 20.0, 40.0, 5.0];
 const TREND_SECONDS: usize = 120;
 const FS: f32 = protocol::SAMPLE_RATE_HZ as f32;
 const FRAME: Duration = Duration::from_millis(25);
@@ -79,7 +77,7 @@ impl State {
         ui.set_lanes(ModelRc::new(VecModel::from(lanes)));
         ui.set_leads(ModelRc::new(VecModel::from(names)));
         ui.set_single_mode(view == View::Single);
-        self.traces = Traces::new(leads, self.palette, self.settings.smooth);
+        self.traces = Traces::new(leads, self.palette, self.settings.smooth, self.settings.speed);
         self.traces.publish(&self.lanes);
     }
 
@@ -90,7 +88,8 @@ impl State {
         ui.set_sound(s.sound);
         ui.set_blink(s.blink);
         ui.set_smooth(s.smooth);
-        ui.set_gain(format!("{} mm/mV", GAINS[s.gain % GAINS.len()]).into());
+        ui.set_gain(format!("{} mm/mV", s.gain).into());
+        ui.set_speed(format!("{} mm/s", s.speed).into());
         if save {
             if let Err(error) = s.save() {
                 eprintln!("Einstellungen: {error}");
@@ -151,7 +150,7 @@ impl State {
             }
             Message::Beat(age) => {
                 // Ton und Herz dann, wenn die Spitze gezeichnet wird
-                let delay = (self.playout.delay(FS) - age as f32 / FS).max(0.0);
+                let delay = (self.playout.delay(FS) + self.traces.delay() - age as f32 / FS).max(0.0);
                 self.beats.push_back(Instant::now() + Duration::from_secs_f32(delay));
             }
             Message::Rhythm(rhythm) => {
@@ -168,13 +167,9 @@ impl State {
 
     fn tick(&mut self, ui: &Main, elapsed: f32, sound: &Sound) {
         let draw = !ui.get_paused();
-        let gain = GAINS[self.settings.gain % GAINS.len()];
+        let gain = self.settings.gain as f32;
         for sample in self.playout.take(elapsed, FS) {
-            match sample {
-                Some(pair) => self.traces.push(pair, gain, draw),
-                None if draw => self.traces.gap(),
-                None => {}
-            }
+            self.traces.push(sample, gain, draw);
         }
         let silent = !self.live || self.last_data.elapsed() > Duration::from_millis(500);
         if silent && draw && self.playout.delay(FS) == 0.0 {
@@ -281,7 +276,7 @@ fn main() -> Result<(), slint::PlatformError> {
         settings,
         playout: Playout::default(),
         beats: VecDeque::new(),
-        traces: Traces::new(ALL.to_vec(), palette, settings.smooth),
+        traces: Traces::new(ALL.to_vec(), palette, settings.smooth, settings.speed),
         palette,
         lanes: Vec::new(),
         heads: Rc::default(),
@@ -316,7 +311,12 @@ fn main() -> Result<(), slint::PlatformError> {
         state.apply(ui, true);
     }));
     ui.on_next_gain(action(&ui, &state, |ui, state| {
-        state.settings.gain = (state.settings.gain + 1) % GAINS.len();
+        state.settings.gain = settings::next(&GAINS, state.settings.gain);
+        state.apply(ui, true);
+    }));
+    ui.on_next_speed(action(&ui, &state, |ui, state| {
+        state.settings.speed = settings::next(&SPEEDS, state.settings.speed);
+        state.traces.set_speed(state.settings.speed);
         state.apply(ui, true);
     }));
     ui.on_toggle_smooth(action(&ui, &state, |ui, state| {

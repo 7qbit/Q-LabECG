@@ -36,6 +36,9 @@ Messwerte (RR, QRS, QT) deterministisch berechnen; die KI bekommt Messwerte und 
 - Anzeige muss über `SLINT_BACKEND_LINUXFB=1` laufen (KMS-Pfad zeichnet immer alles neu: 100 % CPU, so ~26 %). Auflösung über `video=` in cmdline.txt. Kein Verlauf/"drop-shadow" unter häufig neu gezeichneten Flächen.
 - Signalverlust: 12 s Schonfrist, dann 5 s schlecht. Einstellungen in `/var/lib/ecg-display/settings`. "AUS" noch nicht am Gerät ausgelöst.
 - `ecgd` prüft je 0,25 s auf Störung (`gate.rs`: Anschlag, flach, Ausschläge, Netzbrummen) und zeichnet sie nicht. Rhythmus ist bewusst kein Kriterium. Schwellen mit echten Daten prüfen (Kennzahlen im Journal von `ecgd`).
+- Offene Elektroden (`contact.rs`): Kardia sendet Rauschen in Signalgröße; bei 6L sind dann I und II gleich (III leer). Nie Puls daraus, nach 5 s (bzw. 12+5 s ab Verbindung) trennen. 1-Kanal-Kriterium (Zackigkeit) noch nicht mit echten Daten geprüft.
+- "Glätten" (`enhance.rs`): Median-Grundlinie und steigungsabhängige Glättung, 0,56 s Verzögerung, nur Anzeige.
+- Mitschnitte zum Abstimmen: `btmon -w` auf dem Pi, mit `cargo run -p ecg-core --example replay` abspielen. Nie ins Repo.
 - Ton standardmäßig aus; Anzeige braucht mit Testsignal ~44 % eines Kerns.
 - Offen: Speicherung/Aufnahmen in Rust, Puls gegen Referenz prüfen, Reconnect-Verhalten beobachten.
 

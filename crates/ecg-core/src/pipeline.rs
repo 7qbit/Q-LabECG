@@ -1,5 +1,6 @@
-//! Fensterweise Auswertung: erst prüfen, dann an die Anzeige weitergeben.
-use ecg_core::{
+//! Fensterweise Auswertung: erst prüfen, dann an die Anzeige weitergeben. Ohne Ein-/Ausgabe.
+use crate::{
+    contact::ContactCheck,
     filter::Monitor,
     gate::{Gate, WindowStats, WINDOW},
     live::Message,
@@ -8,11 +9,18 @@ use ecg_core::{
     rate::RateDetector,
 };
 
-use crate::Hub;
-
 const FS: u32 = protocol::SAMPLE_RATE_HZ;
-/// Alle so vielen Fenster Kennzahlen ins Journal (5 s), zum Einstellen der Schwellen.
-const LOG_EVERY: u32 = 20;
+
+#[derive(Default)]
+pub struct Output {
+    pub messages: Vec<Message>,
+    /// Das Signal ist verloren.
+    pub lost: bool,
+    /// Kennzahlen des letzten Fensters je Ableitung, zum Einstellen der Schwellen.
+    pub stats: [WindowStats; 2],
+    /// Das letzte Fenster sah nach offenen Elektroden aus.
+    pub open: bool,
+}
 
 pub struct Signal {
     single: bool,
@@ -21,7 +29,7 @@ pub struct Signal {
     gates: [Gate; 2],
     detector: RateDetector,
     contact: ContactMonitor,
-    windows: u32,
+    electrodes: ContactCheck,
 }
 
 impl Signal {
@@ -34,22 +42,21 @@ impl Signal {
             gates: [Gate::new(fs), Gate::new(fs)],
             detector: RateDetector::new(fs),
             contact: ContactMonitor::new(FS),
-            windows: 0,
+            electrodes: ContactCheck::new(fs, single),
         }
     }
 
-    /// `true`, sobald das Signal verloren ist.
-    pub fn push(&mut self, pairs: &[(i16, i16)], hub: &Hub) -> bool {
+    pub fn push(&mut self, pairs: &[(i16, i16)]) -> Output {
         self.pairs.extend_from_slice(pairs);
-        let mut lost = false;
+        let mut output = Output::default();
         while self.pairs.len() >= WINDOW {
             let window: Vec<(i16, i16)> = self.pairs.drain(..WINDOW).collect();
-            lost |= self.window(&window, hub);
+            self.window(&window, &mut output);
         }
-        lost
+        output
     }
 
-    fn window(&mut self, window: &[(i16, i16)], hub: &Hub) -> bool {
+    fn window(&mut self, window: &[(i16, i16)], output: &mut Output) {
         let raw: [Vec<i16>; 2] = [window.iter().map(|p| p.0).collect(), window.iter().map(|p| p.1).collect()];
         let mut filtered: [Vec<f32>; 2] = Default::default();
         let mut stats = [WindowStats::default(); 2];
@@ -61,32 +68,30 @@ impl Signal {
             stats[lead] = s;
             clean &= ok;
         }
-        self.windows += 1;
-        if self.windows % LOG_EVERY == 0 {
-            eprintln!("Signal sauber={clean} I={:?} II={:?}", stats[0], stats[1]);
-        }
+        output.stats = stats;
+        output.open = !self.electrodes.check(window);
+        clean &= !output.open;
 
         let monitored = usize::from(!self.single);
-        let (mut beat_age, mut lost) = (None, false);
+        let mut beat_age = None;
         for (n, (&value, &sample)) in filtered[monitored].iter().zip(&raw[monitored]).enumerate() {
             let beat = self.detector.step(value).filter(|_| clean);
             if let Some(age) = beat {
                 beat_age = Some(age + (WINDOW - 1 - n) as u32);
             }
-            lost |= self.contact.step(sample, value, beat.is_some());
+            output.lost |= self.contact.step(sample, value, beat.is_some());
         }
         if clean {
-            hub.send(Message::Samples(window.to_vec()));
+            output.messages.push(Message::Samples(window.to_vec()));
         } else {
             self.detector.interrupt();
-            hub.send(Message::Noise(WINDOW as u32));
+            output.messages.push(Message::Noise(WINDOW as u32));
         }
         if let Some(age) = beat_age {
-            hub.send(Message::Beat(age));
+            output.messages.push(Message::Beat(age));
         }
         if beat_age.is_some() || !clean {
-            hub.send(Message::Rhythm(self.detector.rhythm()));
+            output.messages.push(Message::Rhythm(self.detector.rhythm()));
         }
-        lost
     }
 }

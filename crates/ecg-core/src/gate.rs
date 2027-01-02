@@ -9,24 +9,34 @@ pub const WINDOW: usize = 75;
 const RAIL: u16 = 30_000;
 const FLAT_RAW: i32 = 30;
 /// Spitze-Spitze nach dem Filtern; ein QRS-Komplex liegt deutlich darunter.
-const WILD: f32 = 14_000.0;
+const WILD: f32 = 10_000.0;
+/// Sprung der Grundlinie innerhalb eines Fensters: Ausschwingen nach dem Abheben.
+const DRIFT: i32 = 2_000;
 /// Effektivwert des Netzbrummens, typisch für offene Elektroden.
 const HUM_RMS: f32 = 1_200.0;
 /// So viele saubere Fenster nach einer Störung, bevor wieder gezeichnet wird.
-const RECOVERY: u8 = 2;
+const RECOVERY: u8 = 3;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WindowStats {
     pub raw_span: i32,
     pub filtered_span: f32,
     pub hum_rms: f32,
+    /// Median des letzten minus Median des ersten Drittels; Zacken ändern ihn nicht.
+    pub drift: i32,
     pub railed: bool,
 }
 
 impl WindowStats {
     fn is_noise(&self) -> bool {
-        self.railed || self.raw_span < FLAT_RAW || self.filtered_span > WILD || self.hum_rms > HUM_RMS
+        self.railed || self.raw_span < FLAT_RAW || self.filtered_span > WILD || self.hum_rms > HUM_RMS || self.drift.abs() > DRIFT
     }
+}
+
+fn median(values: &[i16]) -> i32 {
+    let mut sorted = values.to_vec();
+    sorted.sort_unstable();
+    sorted.get(sorted.len() / 2).copied().map_or(0, i32::from)
 }
 
 pub struct Gate {
@@ -51,6 +61,7 @@ impl Gate {
             filtered_span: filtered.iter().fold(f32::MIN, |m, &v| m.max(v))
                 - filtered.iter().fold(f32::MAX, |m, &v| m.min(v)),
             hum_rms: (hum / raw.len().max(1) as f32).sqrt(),
+            drift: median(&raw[raw.len() - raw.len() / 3..]) - median(&raw[..raw.len() / 3]),
             railed: raw.iter().any(|v| v.unsigned_abs() >= RAIL),
         };
         if stats.is_noise() {
@@ -99,6 +110,12 @@ mod tests {
         for ok in [run(hum), run(|_| 32_000), run(|_| 7)] {
             assert!(ok[4..].iter().all(|&ok| !ok));
         }
+    }
+
+    #[test]
+    fn settling_ramp_is_blocked() {
+        let ramp = |n: usize| (-20_000 + 50 * n as i32).min(0) as i16 + beats(n);
+        assert!(run(ramp)[..5].iter().all(|&ok| !ok));
     }
 
     #[test]

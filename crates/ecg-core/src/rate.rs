@@ -1,10 +1,16 @@
 //! Herzfrequenz aus Flankenenergie (vereinfacht nach Pan-Tompkins). Nur ein technischer Messwert.
 use std::collections::VecDeque;
 
-const HISTORY: usize = 8;
+use crate::filter::QrsBand;
+
+const HISTORY: usize = 10;
+const MIN_INTERVALS: usize = 4;
 
 pub struct RateDetector {
     fs: f32,
+    band: QrsBand,
+    /// Erst nach zueinander passenden Abständen wird ein Wert gezeigt.
+    locked: bool,
     previous: f32,
     window: VecDeque<f32>,
     sum: f32,
@@ -31,12 +37,13 @@ pub struct Rhythm {
 
 impl RateDetector {
     pub fn new(fs: f32) -> Self {
-        Self { fs, previous: 0.0, window: VecDeque::new(), sum: 0.0, peak: 0.0, n: 0, last_beat: None, rr: VecDeque::new(), candidate: None }
+        Self { fs, band: QrsBand::new(fs), locked: false, previous: 0.0, window: VecDeque::new(), sum: 0.0, peak: 0.0, n: 0, last_beat: None, rr: VecDeque::new(), candidate: None }
     }
 
     /// Vergisst die Abstände, z. B. nach Störung.
     pub fn interrupt(&mut self) {
         self.rr.clear();
+        self.locked = false;
         self.last_beat = None;
         self.candidate = None;
     }
@@ -44,6 +51,7 @@ impl RateDetector {
     /// Erwartet ein gefiltertes Signal. Bei einem Schlag: Samples seit seiner Spitze.
     pub fn step(&mut self, x: f32) -> Option<u32> {
         self.n += 1;
+        let x = self.band.step(x);
         let slope = (x - self.previous).powi(2);
         self.previous = x;
         self.window.push_back(slope);
@@ -69,7 +77,9 @@ impl RateDetector {
         }
         let since = self.last_beat.map(|b| (self.n - b) as f32 / self.fs);
         // erste Sekunde: Filter schwingt ein
-        if self.n < self.fs as u64 || self.sum <= 0.4 * self.peak || since.is_some_and(|s| s < 0.3) {
+        // Sperrzeit wächst mit dem laufenden Rhythmus, damit T-Wellen nicht mitzählen
+        let refractory = self.median().map_or(0.3, |ms| (0.45 * ms / 1000.0).max(0.3));
+        if self.n < self.fs as u64 || self.sum <= 0.4 * self.peak || since.is_some_and(|s| s < refractory) {
             return None;
         }
         self.candidate = Some(Candidate { peak_at: self.n, height: x.abs(), left: (0.12 * self.fs) as u32 });
@@ -84,23 +94,38 @@ impl RateDetector {
                     self.rr.pop_front();
                 }
             }
-            Some(_) => self.rr.clear(),
+            Some(_) => {
+                self.rr.clear();
+                self.locked = false;
+            }
             None => {}
         }
         self.last_beat = Some(at);
+        // bei dauerhaft unregelmäßigem Rhythmus nach voller Historie trotzdem anzeigen
+        self.locked |= self.rr.len() >= HISTORY
+            || self.median().is_some_and(|m| self.rr.iter().all(|&v| (v - m).abs() < 0.2 * m));
+    }
+
+    /// Median der Abstände in ms, sobald genug vorliegen.
+    fn median(&self) -> Option<f32> {
+        if self.rr.len() < MIN_INTERVALS {
+            return None;
+        }
+        let mut sorted: Vec<f32> = self.rr.iter().copied().collect();
+        sorted.sort_by(f32::total_cmp);
+        Some(sorted[sorted.len() / 2])
     }
 
     /// `None`, solange zu wenige Schläge vorliegen oder seit 3 s keiner kam.
     pub fn rhythm(&self) -> Option<Rhythm> {
         let stale = self.last_beat.is_none_or(|b| (self.n - b) as f32 > 3.0 * self.fs);
-        if self.rr.len() < 4 || stale {
+        if !self.locked || stale {
             return None;
         }
-        let mut sorted: Vec<f32> = self.rr.iter().copied().collect();
-        sorted.sort_by(f32::total_cmp);
+        let median = self.median()?;
         let squares: f32 = self.rr.iter().zip(self.rr.iter().skip(1)).map(|(a, b)| (b - a).powi(2)).sum();
         Some(Rhythm {
-            bpm: 60_000.0 / sorted[sorted.len() / 2],
+            bpm: 60_000.0 / median,
             rmssd_ms: (squares / (self.rr.len() - 1) as f32).sqrt(),
         })
     }

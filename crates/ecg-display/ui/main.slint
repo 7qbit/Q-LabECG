@@ -15,7 +15,8 @@ export component Main inherits Window {
     in property <string> rmssd: "--";
     in property <string> battery: "--";
     in property <string> signal: "--";
-    in property <string> gain: "10 mm/mV";
+    in property <string> gain: "15 mm/mV";
+    in property <string> speed: "25 mm/s";
     in property <bool> running;
     in property <bool> smooth;
     in property <bool> single-mode;
@@ -35,6 +36,7 @@ export component Main inherits Window {
     property <bool> ask-power;
     callback tap-lane(int);
     callback next-gain;
+    callback next-speed;
     callback toggle-theme;
 
     preferred-width: 1280px;
@@ -45,13 +47,14 @@ export component Main inherits Window {
     // Navigation
     Image { x: 28px; y: 8px; width: 56px; height: 56px; source: @image-url("img/logo.png"); }
     Text { x: 0px; y: 68px; width: 112px; horizontal-alignment: center; text: "Q-LabECG"; color: Theme.text; font-family: "Orbitron"; font-size: 13px; font-weight: 700; }
-    Key { x: 8px; y: 90px; width: 96px; height: 72px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
-    Key { x: 8px; y: 170px; width: 96px; height: 72px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
-    Key { x: 8px; y: 258px; width: 96px; height: 72px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
-    Key { x: 8px; y: 338px; width: 96px; height: 72px; label: "GLÄTTEN"; value: root.smooth ? "25 Hz" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
-    Key { x: 8px; y: 418px; width: 96px; height: 72px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
-    Key { x: 8px; y: 506px; width: 96px; height: 72px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
-    Key { x: 8px; y: 586px; width: 96px; height: 72px; label: "BLINKEN"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.toggle-blink(); } }
+    Key { x: 8px; y: 90px; width: 96px; height: 64px; label: root.running ? "STOP" : "LIVE"; value: root.running ? "läuft" : "starten"; active: root.running; clicked => { root.toggle-live(); } }
+    Key { x: 8px; y: 160px; width: 96px; height: 64px; label: "1 KANAL"; value: root.single-mode ? "nur Daumen" : "aus: 6 Kanal"; active: root.single-mode; clicked => { root.toggle-single(); } }
+    Key { x: 8px; y: 236px; width: 96px; height: 64px; label: "SKALA"; value: root.gain; clicked => { root.next-gain(); } }
+    Key { x: 8px; y: 306px; width: 96px; height: 64px; label: "TEMPO"; value: root.speed; clicked => { root.next-speed(); } }
+    Key { x: 8px; y: 376px; width: 96px; height: 64px; label: "GLÄTTEN"; value: root.smooth ? "an" : "aus: 40 Hz"; active: root.smooth; clicked => { root.toggle-smooth(); } }
+    Key { x: 8px; y: 446px; width: 96px; height: 64px; label: "PAUSE"; value: root.paused ? "angehalten" : "aus"; active: root.paused; clicked => { root.paused = !root.paused; } }
+    Key { x: 8px; y: 522px; width: 96px; height: 64px; label: "TON"; value: root.sound ? "an" : "aus"; active: root.sound; clicked => { root.toggle-sound(); } }
+    Key { x: 8px; y: 592px; width: 96px; height: 64px; label: "BLINKEN"; value: root.blink ? "an" : "aus"; active: root.blink; clicked => { root.toggle-blink(); } }
     Key { x: 8px; y: 698px; width: 96px; height: 38px; label: Theme.dark ? "HELL" : "DUNKEL"; clicked => { root.toggle-theme(); } }
     Key { x: 8px; y: 744px; width: 96px; height: 38px; label: "AUS"; face: Theme.danger; ink: white; clicked => { root.ask-power = true; } }
 
@@ -92,7 +95,7 @@ export component Main inherits Window {
         }
         TouchArea { clicked => { root.tap-lane(l); } }
     }
-    Text { x: 126px; y: 780px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · 25 mm/s · " + (root.smooth ? "0,5-25 Hz" : "0,5-40 Hz"); color: Theme.muted; font-size: 12px; }
+    Text { x: 126px; y: 780px; text: "Technisches Experiment, nicht für medizinische Diagnosen. Skala unkalibriert · " + root.speed + " · " + (root.smooth ? "geglättet, nur zur Ansicht" : "0,5-40 Hz"); color: Theme.muted; font-size: 12px; }
 
     // Einmalige Meldung nach Signalverlust
     if root.show-hint: Rectangle {
